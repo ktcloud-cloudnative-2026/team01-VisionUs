@@ -16,14 +16,14 @@
 - Node.js 서비스 5개(auth · device · control · telemetry · simulator)는 공통 로거로 요청마다 `http request` 로그를 남깁니다: `service`, `method`, `path`, `status`, `durationMs`, `userId`
 - 그래서 `| json` 한 번으로 필드를 꺼내 `status >= 400` 처럼 조건 검색이 됩니다
 
-## 사례 1. "기기 제어가 안 돼요" — Loki로 서비스 간 원인 추적 (2026-11-26, dev)
+## 사례 1. "기기 제어가 안 돼요" — Loki로 서비스 간 원인 추적 (2026-11-26, dev 재현)
 
 ### 증상
 
-사용자가 기기 제어 API를 호출했는데 실패 응답을 받음.
+등록되지 않은 기기 ID로 제어 요청을 보내 실패하는 상황을 dev에서 재현함 (앱에서 이미 지운 기기를 누르거나, 화면이 잘못된 ID를 보내는 경우와 같음).
 
 ```
-POST /api/v1/devices/no-such-device/commands   (10:44:57)
+POST /api/v1/devices/no-such-device/commands   (10:44:57, 요청 직전 PC 시각)
 → {"success":false,"error":{"code":"DEVICE_NOT_FOUND","message":"기기를 찾을 수 없습니다."}}
 ```
 
