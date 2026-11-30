@@ -1,6 +1,6 @@
 # DB 구조 · 샘플 데이터 (시드)
 
-[← README](../README.md) · [ERD](erd/README.md) · [아키텍처](architecture.md)
+[← README](../README.md) · [ERD](erd/README.md) · [아키텍처](Home_IoT_Architecture.pdf)
 
 새 환경(로컬 PostgreSQL, 새 스키마)에서 DB를 바로 쓸 수 있게 테이블을 만들고 시연용 데이터를 넣는 스크립트입니다.
 
