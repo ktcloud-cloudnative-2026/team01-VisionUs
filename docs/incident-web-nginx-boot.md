@@ -9,7 +9,7 @@
 | 증상 | 서버가 아침에 켜질 때마다 prod `HomeIotPodRestart`(web-nginx 5분 안에 3회 이상 재시작) 경보. 몇 분 뒤 저절로 RESOLVED |
 | 원인 | 부팅 직후 클러스터 DNS·노드 네트워크보다 nginx가 먼저 떠서 `host not found in upstream "web"` 으로 종료 → 재시작 반복 |
 | 조치 | web-nginx에 **대기 단계(initContainer)** 추가 + `imagePullPolicy: IfNotPresent` |
-| 남은 일 | "10분 넘게 준비 안 됨" 경보 추가, 다음 날 아침 확인, 런북에 재부팅 후 확인 절차 추가 |
+| 남은 일 | 다음 날 아침 확인, 런북에 재부팅 후 확인 절차 추가 (파드 생성 실패 경보 `HomeIotPodNotCreated` 는 12/7 dev 추가 완료) |
 
 ## 2. 타임라인
 
@@ -52,7 +52,7 @@ kubectl -n monitoring get pods -o wide
 | 방식 | nginx 설정에 resolver를 넣어 주소를 못 찾아도 일단 켜짐 | nginx를 켜기 전에 `nginx -t` 가 통과할 때까지 기다림 |
 | 재시작 경보 | 사라짐 | 사라짐 |
 | 새로 생기는 구멍 | 502가 조용히 계속 남. 파드가 Ready라 "준비 안 됨" 경보도 안 울림 | Init에서 멈출 수 있음 |
-| 막는 방법 | 5xx 오류 경보 필요 | 대기 시간 제한 + "준비 안 됨" 경보 |
+| 막는 방법 | 5xx 오류 경보 필요 | 대기 시간 제한 + 기존 `HomeIotPodNotReady`(5분) |
 | 설정 실수(오타) | 숨음 | 드러남 |
 | 실행 중 DNS 끊김 | 버팀 | 못 막음 |
 | 이미지 재빌드 | 필요 | 필요 없음 |
@@ -61,7 +61,7 @@ kubectl -n monitoring get pods -o wide
 
 ## 6. 선택과 이유
 
-**initContainer + `imagePullPolicy: IfNotPresent` + "10분 준비 안 됨" 경보**
+**initContainer + `imagePullPolicy: IfNotPresent`** (Init 멈춤은 기존 `HomeIotPodNotReady` 경보가 잡음)
 
 - 문제가 **켜질 때만** 생김 → 켜질 때 기다리면 충분
 - **이미지 재빌드 없이** 배포 YAML만으로 고칠 수 있음
@@ -84,14 +84,17 @@ kubectl -n monitoring get pods -o wide
 | 예정된 재부팅에도 매일 울림 | 12/4, 12/7 아침 | 이번 조치 |
 | 짧은 장애는 못 잡음 ("5분에 3회" 기준) | 12/7 14:50 재시작 2회 → 경보 없음 | 짧은 장애 경보 (별도 항목) |
 | 재부팅 직후 모니터링도 같이 꺼짐 | 12/7 14:50 Prometheus·Grafana 재시작 | 런북: 재부팅 후 `kubectl get pods` 로 직접 확인 |
-| 대기 단계 실패·안 뜨는 상태는 재시작 수로 못 잡음 | initContainer 도입으로 생김, 14:50 ImagePullBackOff | "10분 준비 안 됨" 경보 (home-iot 전체 Deployment) |
+| 대기 단계 실패·안 뜨는 상태는 **재시작 경보로는** 못 잡음 | initContainer 도입으로 생김, 14:50 ImagePullBackOff | 기존 `HomeIotPodNotReady`(5분째 Ready 아님)가 잡음 → 추가 조치 없음 |
+| 파드가 **아예 만들어지지 않으면** 어떤 파드 경보도 못 잡음 | Kyverno Enforce 거부, 할당량 초과 시 예상 (아직 발생 전) | `HomeIotPodNotCreated` 경보 추가 (Deployment 기준, 10분) |
 
 ```promql
-# 10분 넘게 준비 안 된 Deployment
-kube_deployment_status_replicas_unavailable{namespace="home-iot"} > 0   # for: 10m
+# HomeIotPodNotCreated: 10분 넘게 준비 안 된 Deployment
+max by (deployment) (kube_deployment_status_replicas_unavailable{namespace="home-iot"}) > 0   # for: 10m
 ```
 
-전체 Deployment를 보게 하는 이유: initContainer는 web **주소**만 확인하므로, web 파드 자체가 죽어 있으면 nginx는 켜지고 502가 남. 이때는 web 쪽이 "준비 안 됨"으로 잡힘.
+- 처음에는 "10분 준비 안 됨" 경보를 새로 만들려 했으나, 기존 경보를 다시 보니 **`HomeIotPodNotReady`(파드가 5분째 Ready 아님)가 이미 있어서** Init 멈춤과 ImagePullBackOff는 이미 잡히고 있었음
+- 기존 경보는 **파드 기준**이라 파드가 아예 만들어지지 않으면(Kyverno 거부 등) 울릴 대상이 없음 → 이 경우만 잡도록 **Deployment 기준** 경보를 `HomeIotPodNotCreated` 로 추가
+- 파드가 있는데 준비가 안 된 경우에는 두 경보가 함께 울릴 수 있음 (5분 → 10분 순서)
 
 ## 9. 확인 방법
 
@@ -109,3 +112,4 @@ kubectl -n home-iot logs <web-nginx 파드> -c wait-upstream   # 다음 부팅 �
 - 고치면 생기는 **새 구멍**까지 같이 봐야 함 (resolver → 502 숨음, initContainer → Init 멈춤)
 - 서버 전체 재부팅 때는 모니터링도 같이 꺼짐 → 재부팅 직후 경보는 믿을 수 없음
 - 첫 가설은 틀릴 수 있음 → 로그와 동작 원리로 다시 확인하고, **확인된 것과 추정을 나눠 기록**
+- 새 경보를 만들기 전에 **기존 경보가 이미 막고 있는지** 먼저 확인
