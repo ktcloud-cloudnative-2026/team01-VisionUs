@@ -14,10 +14,39 @@ spec:
     spec:
       imagePullSecrets:
         - name: ghcr-pull          # 비공개 GHCR 이미지를 받을 출입증
+      # 서버가 아침에 켜질 때 클러스터 DNS(CoreDNS)보다 nginx가 먼저 뜨면
+      # "host not found in upstream web" 으로 종료 → 재시작 반복 → 재시작 경보가 울림 (2026-12-04, 12-07)
+      # nginx 설정 검사(nginx -t)가 통과할 때까지, 즉 web 주소를 찾을 수 있을 때까지 기다렸다가 nginx를 켬
+      # 최대 3분만 기다림 → 그래도 안 되면 실패로 끝내서 설정 실수(오타 등)가 Init 대기에 숨지 않게 함
+      #   (DNS가 응답하지 않으면 nginx -t 한 번에 수십 초가 걸릴 수 있어서, 횟수가 아니라 시간으로 제한하고 한 번에 10초까지만 기다림)
+      initContainers:
+        - name: wait-upstream
+          image: ghcr.io/ktcloud-cloudnative-2026/team01-visionus/web-nginx
+          imagePullPolicy: IfNotPresent   # 노드에 있는 이미지를 씀 (부팅 직후 네트워크가 안 돼도 시작 가능)
+          command:
+            - sh
+            - -c
+            - |
+              end=$(( $(date +%s) + 180 ))
+              while [ "$(date +%s)" -lt "$end" ]; do
+                timeout 10 nginx -t >/dev/null 2>&1 && exit 0
+                echo "web 주소를 아직 못 찾음, 2초 뒤 다시 확인"
+                sleep 2
+              done
+              timeout 10 nginx -t   # 마지막으로 한 번 더 돌려 실패 이유를 로그에 남김
+              exit 1
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 64Mi }
+          volumeMounts:
+            - name: cache
+              mountPath: /var/cache/nginx
       containers:
         - name: nginx
           image: ghcr.io/ktcloud-cloudnative-2026/team01-visionus/web-nginx
-          imagePullPolicy: Always
+          # 태그가 sha-커밋이라 같은 태그 = 같은 이미지 → 노드에 있으면 다시 받지 않음
+          # (Always 이면 재시작마다 GHCR 에 접속 → 부팅 직후 네트워크가 안 되면 ImagePullBackOff 로 복구가 늦어짐, 2026-12-07)
+          imagePullPolicy: IfNotPresent
           ports:
             - name: http
               containerPort: 8080
