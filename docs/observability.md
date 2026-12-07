@@ -51,6 +51,7 @@
 | Pod 재시작 5분 내 3회 이상 | 관측 영역 담당 | [runbook.md](runbook.md) · HomeIotPodRestart |
 | 기기 제어 실패율 10%가 5분 넘음 | Device Service 담당 | [runbook.md](runbook.md) · HomeIotControlFailure |
 | MQTT Broker 연결 클라이언트 0 (2분 이상) — exporter 자신이 1로 잡혀서 Grafana 기준은 `broker_clients_connected < 2` | 관측 영역 담당 | [runbook.md](runbook.md) · HomeIotMqttDisconnected |
+| Deployment에 준비된 파드가 10분 넘게 부족 (파드가 아예 만들어지지 않는 경우 포함, 예: Kyverno 거부) | 관측 영역 담당 | [incident-web-nginx-boot.md](incident-web-nginx-boot.md) · HomeIotPodNotCreated |
 
 - 경보는 Grafana Alerting(dev · prod 각각)에서 보내고, 디스코드 dev `#모니터링-알림` · prod `#모니터링-알림-prod` 로 옵니다
 - 로그로 원인을 찾은 기록: [log-case.md](log-case.md)
