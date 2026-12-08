@@ -25,6 +25,14 @@ const svc = createService('auth-service');
 const { logger } = svc;
 const pool = createPool(logger);
 
+// 보안 지표. 라벨은 result만 (이메일 · userId 넣지 않음: 개인정보 + 그래프 줄 폭발)
+const loginCounter = new svc.promClient.Counter({
+  name: 'homeiot_auth_logins_total', help: '로그인 시도 결과', labelNames: ['result'], registers: [svc.registry],
+});
+const refreshCounter = new svc.promClient.Counter({
+  name: 'homeiot_auth_refresh_total', help: 'Refresh 토큰 재발급 결과', labelNames: ['result'], registers: [svc.registry],
+});
+
 const privateKey = envSecret('JWT_PRIVATE_KEY');
 const publicKey = crypto.createPublicKey(privateKey); // 개인키에서 공개키를 꺼냄 (JWKS 제공 · Refresh 토큰 확인용)
 const ISSUER = env('JWT_ISSUER', 'homeiot-auth');
@@ -89,10 +97,12 @@ r.post('/auth/login', wrap(async (req, res) => {
   const user = rows[0];
   // 계정 존재 여부를 드러내지 않도록 같은 메시지로 응답
   if (!user || !(await bcrypt.compare(password, user.password_hash))) {
+    loginCounter.inc({ result: 'fail' });
     throw Errors.unauthorized('이메일 또는 비밀번호를 확인하세요.');
   }
   const tokens = signTokens(user);
   await saveRefresh(pool, user.user_id, tokens.refreshToken);
+  loginCounter.inc({ result: 'success' });
   ok(res, tokens);
 }));
 
@@ -105,7 +115,9 @@ r.post('/auth/refresh', wrap(async (req, res) => {
   try {
     payload = jwt.verify(refreshToken, publicKey, { algorithms: ['RS256'], issuer: ISSUER, audience: REFRESH_AUDIENCE });
   } catch (e) {
-    throw e.name === 'TokenExpiredError' ? Errors.tokenExpired() : Errors.unauthorized('유효하지 않은 토큰입니다.');
+    const expired = e.name === 'TokenExpiredError';
+    refreshCounter.inc({ result: expired ? 'expired' : 'invalid' });
+    throw expired ? Errors.tokenExpired() : Errors.unauthorized('유효하지 않은 토큰입니다.');
   }
   const result = await tx(pool, async (db) => {
     const { rowCount } = await db.query(
@@ -113,13 +125,20 @@ r.post('/auth/refresh', wrap(async (req, res) => {
        WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > now()`,
       [sha256(refreshToken)],
     );
-    if (rowCount === 0) throw Errors.unauthorized('폐기되었거나 만료된 토큰입니다.');
+    if (rowCount === 0) {
+      refreshCounter.inc({ result: 'invalid' }); // 2번 작업(재사용 감지)에서 invalid · expired · race · reused 로 나눔
+      throw Errors.unauthorized('폐기되었거나 만료된 토큰입니다.');
+    }
     const { rows } = await db.query('SELECT user_id, email, name FROM users WHERE user_id = $1', [payload.sub]);
-    if (!rows[0]) throw Errors.unauthorized();
+    if (!rows[0]) {
+      refreshCounter.inc({ result: 'invalid' });
+      throw Errors.unauthorized();
+    }
     const tokens = signTokens(rows[0]);
     await saveRefresh(db, rows[0].user_id, tokens.refreshToken);
     return tokens;
   });
+  refreshCounter.inc({ result: 'ok' });
   ok(res, result);
 }));
 
@@ -145,8 +164,10 @@ r.get('/users/me', requireUser, wrap(async (req, res) => {
 r.get('/auth/.well-known/jwks.json', (req, res) => res.json({ keys: [jwk] }));
 
 svc.app.use('/api/v1', r);
-svc.start({
+const server = svc.start({
   port: envInt('PORT', 3001),
   readiness: () => pool.query('SELECT 1'),
   onShutdown: () => pool.end(),
 });
+
+module.exports = { server, pool }; // 테스트에서 서버를 닫을 때 사용
