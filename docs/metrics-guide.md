@@ -261,7 +261,7 @@ broker_clients_connected
 
 ## 7. 관측 설계와의 대응
 
-[관측 설계](./observability.md) 4절 알림 기준을 어느 패널 · 쿼리로 보는지입니다. 알림 규칙은 Grafana Alerting에 9개(dev · prod 각각, [warning] 2개 포함)로 만들었고, 울렸을 때 대응은 [런북](./runbook.md)을 봅니다.
+[관측 설계](./observability.md) 4절 알림 기준을 어느 패널 · 쿼리로 보는지입니다. 알림 규칙은 Grafana Alerting에 9개(dev · prod 각각, 주의 단계 `severity=warning` 2개 포함)로 만들었고, 울렸을 때 대응은 [런북](./runbook.md)을 봅니다.
 
 | 알림 기준 | 보는 곳 | 쿼리 |
 |-----------|---------|------|
@@ -270,8 +270,8 @@ broker_clients_connected
 | Pod 재시작 5분 내 3회 이상 | 기본 대시보드 · 4절 재시작 수 | `increase(kube_pod_container_status_restarts_total{namespace="home-iot"}[5m]) >= 3` |
 | 기기 제어 실패율 10%가 5분 넘음 | 4절 업무 지표 | 기기 제어 실패율 |
 | MQTT Broker 연결 클라이언트 0 (2분 이상) | 2-3 연결 클라이언트 수 | `broker_clients_connected <= 1` (exporter 포함이라 1 이하) |
-| [warning] Pod 재시작 5분 내 1회 이상 | 기본 대시보드 · 4절 재시작 수 | `sum by (pod) (increase(kube_pod_container_status_restarts_total{namespace="home-iot"}[5m])) > 0` |
-| [warning] 입구 5xx 1%가 1분 넘음 | 2-2 입구 5xx 에러율 | [런북](./runbook.md) HomeIotGatewayErrorSpike 의 쿼리 (관리용 `admin` · `eg-*` 리스너 제외) |
+| (주의) Pod 재시작 5분 내 1회 이상 | 기본 대시보드 · 4절 재시작 수 | `sum by (pod) (increase(kube_pod_container_status_restarts_total{namespace="home-iot"}[5m])) > 0` |
+| (주의) 입구 5xx 1%가 1분 넘음 | 2-2 입구 5xx 에러율 | [런북](./runbook.md) HomeIotGatewayErrorSpike 의 쿼리 (관리용 `admin` · `eg-*` 리스너 제외) |
 
 ## 8. 데이터가 안 보일 때
 

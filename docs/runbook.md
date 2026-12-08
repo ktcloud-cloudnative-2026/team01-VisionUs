@@ -83,7 +83,7 @@
 | 조치 | ① 메모리 limit 올리는 PR (`deploy/base/<서비스>/deployment.yaml`) ② `--previous` 로그의 마지막 에러로 원인 수정 ③ 앱이 멈췄는지 로그 확인 |
 | 되돌리기 | 직전 태그로 되돌리기 PR |
 
-### [warning] HomeIotPodRestartOnce — 5분 안에 1번 이상 재시작 (짧은 장애)
+### HomeIotPodRestartOnce — 5분 안에 1번 이상 재시작 (주의 · `severity=warning`)
 
 | 항목 | 내용 |
 |---|---|
@@ -94,7 +94,7 @@
 | 조치 | ① 재부팅 시각과 겹치면 `get pods` 로 Running 확인 후 종료 ② · ③ `--previous` 로그의 마지막 에러 확인. 같은 파드에서 반복되면 위 `HomeIotPodRestart` 항목대로 대응 |
 | 되돌리기 | 배포 직후라면 직전 태그로 되돌리기 PR |
 
-### [warning] HomeIotGatewayErrorSpike — 입구 5xx 1% 초과 (1분)
+### HomeIotGatewayErrorSpike — 입구 5xx 1% 초과, 1분 (주의 · `severity=warning`)
 
 | 항목 | 내용 |
 |---|---|

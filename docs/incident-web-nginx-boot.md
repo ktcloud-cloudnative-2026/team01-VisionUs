@@ -86,7 +86,7 @@ kubectl -n monitoring get pods -o wide
 | 문제 | 사례 | 조치 |
 |---|---|---|
 | 예정된 재부팅에도 매일 울림 | 12/4, 12/7 아침 | 이번 조치 |
-| 짧은 장애는 못 잡음 ("5분에 3회" 기준) | 12/7 14:50 재시작 2회 → 경보 없음 | [warning] 짧은 장애 경보 2개 추가, dev · prod (#141) |
+| 짧은 장애는 못 잡음 ("5분에 3회" 기준) | 12/7 14:50 재시작 2회 → 경보 없음 | 짧은 장애 경보 2개 추가 (주의 단계 `severity=warning`), dev · prod (#141) |
 | 재부팅 직후 모니터링도 같이 꺼짐 | 12/7 14:50 Prometheus·Grafana 재시작 | 런북: 재부팅 후 `kubectl get pods` 로 직접 확인 |
 | 대기 단계 실패·안 뜨는 상태는 **재시작 경보로는** 못 잡음 | initContainer 도입으로 생김, 14:50 ImagePullBackOff | 기존 `HomeIotPodNotReady`(5분째 Ready 아님)가 잡음 → 추가 조치 없음 |
 | 파드가 **아예 만들어지지 않으면** 어떤 파드 경보도 못 잡음 | Kyverno Enforce 거부, 할당량 초과 시 예상 (아직 발생 전) | `HomeIotPodNotCreated` 경보 추가 (Deployment 기준, 10분) |
