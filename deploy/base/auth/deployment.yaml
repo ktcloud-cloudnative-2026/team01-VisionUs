@@ -17,6 +17,8 @@ spec:
     spec:
       imagePullSecrets:
         - name: ghcr-pull          # 비공개 GHCR 이미지를 받을 출입증 (클러스터에 따로 등록, Git엔 안 올림)
+      # 종료 신호 후 정리할 시간 (preStop 5초 + 앱 정리 최대 20초 = 25초 < 30초)
+      terminationGracePeriodSeconds: 30
       containers:
         - name: auth
           image: ghcr.io/ktcloud-cloudnative-2026/team01-visionus/auth:latest
@@ -38,6 +40,10 @@ spec:
             httpGet:
               path: /healthz
               port: http
+          lifecycle:
+            preStop:                     # 종료 신호를 5초 늦춤 → 그동안 선로(kube-proxy)에서 이 파드가 먼저 빠짐
+              sleep:
+                seconds: 5
           resources:
             requests:
               cpu: 50m
