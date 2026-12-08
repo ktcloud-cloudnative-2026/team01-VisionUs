@@ -84,7 +84,7 @@ EOF
             grep -o '"html_url": *"[^"]*/pull/[0-9]*"' pr-res.json | head -1 | sed -E 's/.*"(https[^"]+)"/\\1/' > pr-url.txt
             cat pr-url.txt
             PR_NUM=$(grep -o '"number": *[0-9]*' pr-res.json | head -1 | grep -o '[0-9]*$' || true)
-            for i in 1 2 3; do   # 막 만든 PR은 GitHub이 머지 가능 여부를 계산하는 중일 수 있어 3번까지 시도
+            for i in $(seq 1 30); do   # main 은 PR 검사(pr-check / result)를 통과해야 머지됨 → 검사가 끝날 때까지 10초 간격으로 최대 5분 시도
               if [ -n "$PR_NUM" ] && curl -fsS -X PUT -H "Authorization: Bearer $GH_PSW" -H "Accept: application/vnd.github+json" \
                    "https://api.github.com/repos/$ORG_REPO/pulls/$PR_NUM/merge" -d '{"merge_method":"squash"}' -o merge-res.json; then
                 echo merged > merged.txt
@@ -93,9 +93,9 @@ EOF
                 echo "dev 배포 PR #$PR_NUM 자동 머지 완료"
                 break
               fi
-              sleep 5
+              sleep 10
             done
-            [ -f merged.txt ] || echo "자동 머지 실패. PR을 직접 머지하세요."
+            [ -f merged.txt ] || echo "자동 머지 실패 (5분 안에 PR 검사가 안 끝났거나 실패). PR 화면에서 검사 결과를 보고 직접 머지하세요."
           else
             echo "PR 자동 생성 실패. 이 링크로 PR을 만드세요: https://github.com/$ORG_REPO/compare/main...$BRANCH?expand=1"
           fi
