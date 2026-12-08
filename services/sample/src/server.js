@@ -8,3 +8,4 @@ process.on('SIGTERM', () => {
   log('info', 'shutting down', { service: SERVICE });
   server.close(() => process.exit(0));
 });
+// pr-check 시험
