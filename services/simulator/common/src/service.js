@@ -77,9 +77,19 @@ function createService(name) {
     app.use(errorHandler(logger));
     const p = port ?? envInt('PORT', 3000);
     const server = app.listen(p, () => logger.info(`${name} listening`, { port: p }));
+    // 종료 순서: 새 연결 차단 → 처리 중인 요청이 끝날 때까지 기다림 → DB·MQTT 닫기 → 종료
+    let shuttingDown = false;
     const shutdown = async (sig) => {
+      if (shuttingDown) return; // 신호가 두 번 와도 한 번만 정리
+      shuttingDown = true;
       logger.info('shutting down', { sig });
-      server.close();
+      // 안전장치: 정리가 오래 걸리면 강제 종료 (기본 20초, terminationGracePeriodSeconds 30초 안쪽)
+      setTimeout(() => {
+        logger.warn('shutdown timed out, forcing exit');
+        process.exit(1);
+      }, envInt('SHUTDOWN_TIMEOUT_MS', 20000)).unref();
+      // close 콜백은 처리 중인 요청이 모두 끝난 뒤에 불림
+      await new Promise((resolve) => server.close(resolve));
       try { await onShutdown?.(); } catch (err) { logger.error('shutdown error', { err }); }
       setTimeout(() => process.exit(0), 300).unref();
     };
