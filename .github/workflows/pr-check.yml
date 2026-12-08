@@ -1,0 +1,160 @@
+# PR 자동 검사 (1단계: 결과만 표시, 머지는 막지 않음)
+# Jenkins(t1-ci)는 내부망이라 GitHub의 PR 소식을 받을 수 없어서, PR 검사만 GitHub Actions로 한다.
+# 빌드·이미지 올리기·배포는 지금처럼 머지 후 Jenkins가 한다. (여기서는 이미지를 만들기만 하고 올리지 않음)
+# 기준은 Jenkins와 같게: npm test → docker build → Trivy (CRITICAL, 고칠 수 있는 것만)
+name: pr-check
+
+on:
+  pull_request:
+    branches: [main]
+
+# 외부 액션은 태그 대신 커밋 해시로 고정 (태그는 바뀌거나 지워질 수 있음. 2026-12-08 trivy-action 태그 이름 착오로 전체 실패한 뒤 적용)
+
+permissions:
+  contents: read          # 코드 읽기만. 이 검사는 아무것도 올리거나 바꾸지 않음
+
+concurrency:              # 같은 PR에 새로 push하면 이전 검사는 취소
+  group: pr-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  # 1) 이 PR에서 무엇이 바뀌었는지 고르기
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      services: ${{ steps.filter.outputs.changes }}
+      web: ${{ steps.filter.outputs.web }}
+      nginx: ${{ steps.filter.outputs.nginx }}
+      deploy: ${{ steps.filter.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - id: filter
+        uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
+        with:
+          filters: |
+            auth: services/auth/**
+            control: services/control/**
+            device: services/device/**
+            sample: services/sample/**
+            simulator: services/simulator/**
+            telemetry: services/telemetry/**
+            web: web/**
+            nginx: nginx/**
+            deploy: deploy/**
+
+  # 2) 바뀐 서비스만: 테스트 → 이미지 빌드 → Trivy
+  service:
+    needs: changes
+    # changes 목록에는 web·nginx·deploy 도 섞여 있어서, 서비스 이름만 걸러 matrix로 씀
+    if: ${{ contains(needs.changes.outputs.services, 'auth') || contains(needs.changes.outputs.services, 'control') || contains(needs.changes.outputs.services, 'device') || contains(needs.changes.outputs.services, 'sample') || contains(needs.changes.outputs.services, 'simulator') || contains(needs.changes.outputs.services, 'telemetry') }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        svc: [auth, control, device, sample, simulator, telemetry]
+    steps:
+      - name: 이 서비스가 바뀌었나
+        id: hit
+        run: echo "yes=${{ contains(fromJSON(needs.changes.outputs.services), matrix.svc) }}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: steps.hit.outputs.yes == 'true'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: steps.hit.outputs.yes == 'true'
+        with:
+          node-version: 24
+      - name: 테스트
+        if: steps.hit.outputs.yes == 'true'
+        working-directory: services/${{ matrix.svc }}
+        run: npm ci && npm test
+      - name: 이미지 빌드 (올리지 않음)
+        if: steps.hit.outputs.yes == 'true'
+        run: docker build --pull -t pr-check/${{ matrix.svc }}:${{ github.sha }} services/${{ matrix.svc }}
+      - name: Trivy 취약점 검사
+        if: steps.hit.outputs.yes == 'true'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: pr-check/${{ matrix.svc }}:${{ github.sha }}
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+
+  # 3) web 화면
+  web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - name: 테스트 (next build)
+        working-directory: web
+        run: npm ci && npm test --if-present
+      - name: 이미지 빌드 (올리지 않음)
+        run: docker build --pull -t pr-check/web:${{ github.sha }} web
+      - name: Trivy 취약점 검사
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: pr-check/web:${{ github.sha }}
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+
+  # 4) web-nginx (입구)
+  nginx:
+    needs: changes
+    if: needs.changes.outputs.nginx == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: 이미지 빌드 (올리지 않음)
+        run: docker build --pull -t pr-check/web-nginx:${{ github.sha }} nginx
+      - name: nginx 설정 문법 검사 (Jenkins와 같게 web 이름은 127.0.0.1 로 대신 풀어줌)
+        run: docker run --rm --add-host web:127.0.0.1 pr-check/web-nginx:${{ github.sha }} nginx -t
+      - name: Trivy 취약점 검사
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: pr-check/web-nginx:${{ github.sha }}
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+
+  # 5) 배포 설정(yaml): dev·prod 를 실제로 그려 보고 형식 검사
+  #    Jenkins가 보지 않는 부분이라 여기서 가장 중요함 (틀리면 머지 즉시 Argo CD가 dev·prod에 적용)
+  manifests:
+    needs: changes
+    if: needs.changes.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: kustomize, kubeconform 설치
+        run: |
+          curl -sSL https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv5.4.3/kustomize_v5.4.3_linux_amd64.tar.gz | tar xz -C /usr/local/bin
+          curl -sSL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz | tar xz -C /usr/local/bin
+      - name: dev·prod 그려 보기 + 형식 검사
+        run: |
+          for env in dev prod; do
+            echo "== $env =="
+            kustomize build "deploy/overlays/$env" > "/tmp/$env.yaml"
+            # Gateway API·Envoy Gateway 같은 추가 리소스(CRD)는 공개 스키마 모음에서 찾고, 없으면 건너뜀
+            kubeconform -strict -summary -ignore-missing-schemas \
+              -schema-location default \
+              -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+              "/tmp/$env.yaml"
+          done
+
+  # 6) 결과 모음: 나중에 브랜치 보호(2단계)에서 이 하나만 "필수"로 지정하면 됨
+  #    검사를 건너뛴 경우(바뀐 게 없음)도 통과로 침 → "검사 대기 중"으로 PR이 멈추지 않게
+  result:
+    needs: [changes, service, web, nginx, manifests]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: 하나라도 실패했으면 실패
+        run: |
+          echo "service=${{ needs.service.result }} web=${{ needs.web.result }} nginx=${{ needs.nginx.result }} manifests=${{ needs.manifests.result }}"
+          if [ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}" = "true" ]; then
+            echo "실패한 검사가 있습니다. 위 job 로그를 확인하세요."; exit 1
+          fi
+          echo "모든 검사 통과 (또는 바뀐 것 없음)"

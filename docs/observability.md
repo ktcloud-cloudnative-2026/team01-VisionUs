@@ -23,7 +23,7 @@
 
 | 서비스 | 지표 | 왜 |
 |--------|------|----|
-| Auth Service | `auth_login_total{result=success\|fail}` | 로그인 실패 급증(오류·무차별 대입) 확인 |
+| Auth Service | `homeiot_auth_logins_total{result=success\|fail}`, `homeiot_auth_refresh_total{result=ok\|invalid\|expired\|race\|reused}` | 로그인 실패 급증(오류·무차별 대입), Refresh 토큰 이상(재사용) 확인 |
 | Gateway | `gateway_jwt_rejected_total{reason}` | 토큰 만료·위조로 거부되는 요청 파악 |
 | Device Service | `device_control_total{device,result}` | 기기별(조명·에어컨·난방기기·공기청정기·커튼·엘리베이터 호출) 제어 성공/실패 |
 | Device Service | `device_control_latency_seconds` (명령 발행 → 상태 수신) | 사용자가 체감하는 제어 반응 시간 |
