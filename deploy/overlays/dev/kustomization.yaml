@@ -27,7 +27,7 @@ images:
 - name: ghcr.io/ktcloud-cloudnative-2026/team01-visionus/telemetry
   newTag: sha-2947986
 - name: ghcr.io/ktcloud-cloudnative-2026/team01-visionus/web
-  newTag: sha-d87fb12
+  newTag: sha-3f38fda
 - name: ghcr.io/ktcloud-cloudnative-2026/team01-visionus/web-nginx
   newTag: sha-9c09a99
 
