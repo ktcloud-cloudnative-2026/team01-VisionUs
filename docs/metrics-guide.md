@@ -15,6 +15,7 @@
   - [2-2. Envoy Gateway (외부 요청 입구, web 포함)](#2-2-envoy-gateway-외부-요청-입구-web-포함)
   - [2-3. MQTT 브로커 (mosquitto)](#2-3-mqtt-브로커-mosquitto)
   - [2-4. 배포 (Argo CD → home-iot)](#2-4-배포-argo-cd--home-iot)
+  - [2-5. 보안 (Home IoT 보안 대시보드)](#2-5-보안-home-iot-보안-대시보드)
 - [3. 장애가 났을 때 보는 순서](#3-장애가-났을-때-보는-순서)
 - [4. 쿼리 모음 (Grafana Explore → Prometheus)](#4-쿼리-모음-grafana-explore--prometheus)
   - [서비스](#서비스)
@@ -66,6 +67,7 @@ ssh -N t1-grafana        # 내 PC PowerShell, 창을 열어 둔 채로
 
 - 화면에서 불러온 대시보드는 **Grafana의 PVC에만 저장**됩니다. Grafana를 다시 설치하면 사라지고, prod에는 따로 불러와야 합니다
 - 화면에서 패널을 고쳤다면 오른쪽 위 **Export → Export as JSON** 으로 받아서 저장소의 JSON 파일도 같이 바꿔 PR로 올립니다
+- 보안 대시보드 `home-iot-security.json` 은 다른 Grafana에서도 쓰도록 **외부 공유용**(Classic, `Export for sharing externally`)으로 내보낸 파일이라, Import할 때 **Prometheus** 와 **Loki** 를 고르는 칸이 나옵니다. 각각 `Prometheus`, `Loki` 를 고릅니다 (Loki는 dev · prod 의 내부 ID가 달라서 이렇게 함). 지금은 dev에만 있음
 
 ## 2. 대시보드 읽는 법
 
@@ -118,6 +120,21 @@ ssh -N t1-grafana        # 내 PC PowerShell, 창을 열어 둔 채로
 - 쿼리: 세로선 `changes(kube_deployment_status_observed_generation{namespace="home-iot"}[2m]) > 0`, 표 `max by (container, image_spec) (kube_pod_container_info{namespace="home-iot"})`
 - 표는 `image` 가 아니라 `image_spec`(Deployment에 적힌 이미지)을 씁니다. `image` 는 런타임이 보고한 이름이라, 코드가 안 바뀐 빌드처럼 **내용이 같은 이미지**면 예전 태그로 보입니다 (11/26 dev control이 `sha-ac0a867` 로 보였던 이유)
 - 서비스별 에러율 패널은 에러가 한 번도 없으면 No data가 나와서, `or ... * 0` 을 붙여 **0%** 로 보이게 했습니다
+
+### 2-5. 보안 (Home IoT 보안 대시보드)
+
+auth 보안 지표를 보는 별도 대시보드입니다 (`deploy/monitoring/dashboards/home-iot-security.json`, 지금은 dev만). 패널마다 짝이 되는 보안 경보가 있고, 그래프와 경보가 **같은 5분 구간**이라 그래프 값이 기준을 넘으면 경보가 울립니다.
+
+| 패널 | 쿼리 | 보는 것 | 짝 경보 |
+|------|------|---------|---------|
+| 로그인 결과별 (5분 동안 건수) | `sum by (result) (increase(homeiot_auth_logins_total[5m]))` | 로그인 성공 · 실패 건수 | HomeIotLoginFailSpike (실패 20회) |
+| Refresh 결과별 (5분 동안 건수) | `sum by (result) (increase(homeiot_auth_refresh_total[5m]))` | `ok` · `invalid` · `expired` (Refresh 재사용 감지 기능 배포 후 `race` · `reused`) | HomeIotRefreshReuse (reused 1건) |
+| JWT 거부 수 (5분 동안 건수) | `sum(increase(envoy_http_jwt_authn_denied[5m]))` | 게이트웨이가 JWT 검사에서 거절한 요청 (토큰 없음 · 만료 · 위조) | HomeIotTokenDenySpike (10건) |
+| 최근 로그인 실패 로그 (401) | `{namespace="home-iot", app="auth"} \| json \| path="/api/v1/auth/login" \| status=401 \| line_format "로그인 실패 {{.status}} · {{.durationMs}}ms · request_id={{.request_id}}"` (데이터 소스 Loki, 시각화 Logs) | 실패 시각 · 응답 시간 · `request_id` (이메일은 로그에 없음) | — |
+
+- **왜 JWT 거부를 따로 보나**: 토큰이 틀려서 게이트웨이가 직접 거절한 401은 서비스로 전달되지 않아, 서비스 지표와 `envoy_cluster_upstream_*`(서비스로 보낸 요청) 지표에 잡히지 않습니다. Envoy의 JWT 검사 지표(`envoy_http_jwt_authn_denied` · `_allowed`)로 봅니다
+- **평소 모습 (12/9 dev, 사용자 1~2명)**: JWT 거부가 1시간 간격으로 2~3건, 같은 때 Refresh `ok` 1건. Access 토큰(1시간)이 만료된 뒤 화면이 자동으로 갱신한 흔적으로 보입니다. 사용자가 많아지면 이 값도 늘어납니다
+- `increase` 는 구간 끝에 맞춰 값을 조금 늘려 추정해서, 실패 20번이 22 정도로 보일 수 있습니다
 
 ## 3. 장애가 났을 때 보는 순서
 
@@ -262,7 +279,7 @@ broker_clients_connected
 
 ## 7. 관측 설계와의 대응
 
-[관측 설계](./observability.md) 4절 알림 기준을 어느 패널 · 쿼리로 보는지입니다. 알림 규칙은 Grafana Alerting에 9개(dev · prod 각각, 주의 단계 `severity=warning` 2개 포함)로 만들었고, 울렸을 때 대응은 [런북](./runbook.md)을 봅니다.
+[관측 설계](./observability.md) 4절 알림 기준을 어느 패널 · 쿼리로 보는지입니다. 알림 규칙은 Grafana Alerting에 prod 9개 · dev 12개(주의 단계 `severity=warning` 2개 포함, 보안 경보 3개는 dev만 · 라벨 `category=security`)로 만들었고, 울렸을 때 대응은 [런북](./runbook.md)을 봅니다.
 
 | 알림 기준 | 보는 곳 | 쿼리 |
 |-----------|---------|------|
@@ -273,6 +290,9 @@ broker_clients_connected
 | MQTT Broker 연결 클라이언트 0 (2분 이상) | 2-3 연결 클라이언트 수 | `broker_clients_connected <= 1` (exporter 포함이라 1 이하) |
 | (주의) Pod 재시작 5분 내 1회 이상 | 기본 대시보드 · 4절 재시작 수 | `sum by (pod) (increase(kube_pod_container_status_restarts_total{namespace="home-iot"}[5m])) > 0` |
 | (주의) 입구 5xx가 최근 2분 동안 1% 넘음 | 2-2 입구 5xx 에러율 | [런북](./runbook.md) HomeIotGatewayErrorSpike 의 쿼리 (관리용 `admin` · `eg-*` 리스너 제외) |
+| (보안, dev만) 로그인 실패 5분 20회 이상 | 2-5 로그인 결과별 · 최근 로그인 실패 로그 | `sum(increase(homeiot_auth_logins_total{result="fail"}[5m])) > 19` |
+| (보안, dev만) JWT 거부 5분 10건 이상 | 2-5 JWT 거부 수 | `sum(increase(envoy_http_jwt_authn_denied[5m])) > 9` |
+| (보안, dev만) Refresh 재사용 감지 5분 1건 이상 | 2-5 Refresh 결과별 | `sum(increase(homeiot_auth_refresh_total{result="reused"}[5m])) > 0` |
 
 ## 8. 데이터가 안 보일 때
 

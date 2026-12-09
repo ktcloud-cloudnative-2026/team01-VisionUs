@@ -127,6 +127,39 @@
 | 조치 | ① 파드 상태 · Events 확인 (서비스들은 자동 재연결) ② Secret 값 확인 후 다시 등록 → 값은 파드가 **시작할 때만** 읽으므로 `kubectl -n home-iot delete pod -l app=mosquitto` 로 다시 띄움 (Deployment가 새 파드를 만듦, 서비스 쪽 값도 바꿨다면 그 서비스 파드도 같은 방법) ③ `kubectl -n home-iot get endpointslice -l kubernetes.io/service-name=mosquitto` (ENDPOINTS 칸에 파드 IP가 있어야 정상) |
 | 되돌리기 | `deploy/base/infra/mosquitto.yaml` 최근 변경이 원인이면 되돌리는 PR (base라 dev · prod 둘 다 영향) |
 
+### 보안 경보 (dev만 · 임시값)
+
+아래 3개는 **dev에만** 있고 라벨은 `severity=warning` · `category=security`, 디스코드 메시지 앞에 `(보안)` 이 붙습니다. 알림은 다른 경보와 같은 `#모니터링-알림` 으로 오고(라벨로 따로 보내는 설정은 아직 없음), 대응은 Auth Service 담당입니다. 임계값은 12/9 dev 실측(사용자 1~2명)으로 정한 **임시값**이며 12/11 관찰 후 확정합니다. Grafana 대시보드 **Home IoT 보안**에서 같이 봅니다 ([지표 가이드 2-5](metrics-guide.md#2-5-보안-home-iot-보안-대시보드)).
+
+### HomeIotLoginFailSpike — 로그인 실패 5분 20회 이상
+
+| 항목 | 내용 |
+|---|---|
+| 뜻 | 5분 동안 로그인 실패가 20회 이상. 평소 최대 약 4회 (12/9 dev) |
+| 쿼리 | `sum(increase(homeiot_auth_logins_total{result="fail"}[5m])) > 19` (대기 없음) |
+| 확인할 것 | 보안 대시보드 "로그인 결과별" · "최근 로그인 실패 로그" 에서 실패 시각과 응답 시간 |
+| 흔한 원인 | ① 무차별 대입 ② 팀원 시험 ③ **새 DB에서 부하 테스트를 처음 돌릴 때** — `load/capacity.js` 준비 단계가 계정마다 로그인해 보고 없으면 가입해서 로그인 실패가 계정 수(기본 200)만큼 남. 두 번째부터는 계정이 있어서 안 남 |
+| 조치 | ① 게이트웨이 로그에서 요청 출처 확인 ② · ③ 시각이 맞으면 종료. 부하 테스트 전에는 팀에 알리거나 그 시간 동안 Silence |
+
+### HomeIotTokenDenySpike — JWT 거부 5분 10건 이상
+
+| 항목 | 내용 |
+|---|---|
+| 뜻 | 5분 동안 게이트웨이가 JWT 검사에서 거절한 요청이 10건 이상. **토큰 없이 보호된 API 호출, 만료 토큰, 위조 토큰**이 모두 포함. 게이트웨이가 직접 거절해서 서비스 지표에는 안 잡힘 |
+| 쿼리 | `sum(increase(envoy_http_jwt_authn_denied[5m])) > 9` (대기 없음) |
+| 평소 모습 | 12/9 dev(사용자 1~2명): 1시간 간격으로 2~3건, 같은 때 Refresh `ok` 1건 → Access 토큰(1시간) 만료 뒤 자동 갱신으로 보임 (화면이 API 2개를 동시에 불러 둘 다 거절된 것으로 추정). **사용자가 많으면 평소 거부 수도 늘어남** |
+| 확인할 것 | 보안 대시보드에서 "JWT 거부 수" 와 "Refresh 결과별" 이 같은 시각에 오르면 만료 갱신, 거부만 오르면 비정상 요청 |
+| 조치 | 비정상이면 게이트웨이(Envoy) 접근 로그에서 경로 · 출처 확인 |
+
+### HomeIotRefreshReuse — Refresh 재사용 감지 5분 1건 이상
+
+| 항목 | 내용 |
+|---|---|
+| 뜻 | 이미 회전된 Refresh 토큰이 다시 쓰였다는 기록. 정상 사용에서는 생기지 않아야 함 (토큰 탈취 의심) |
+| 쿼리 | `sum(increase(homeiot_auth_refresh_total{result="reused"}[5m])) > 0` (대기 없음) |
+| 알아 둘 점 | auth의 **Refresh 재사용 감지 기능(아직 미구현)** 이 `result="reused"` 를 만들어야 동작. 그 전에는 데이터가 없어 항상 Normal (No data → Normal). **그 기능에서 값 이름이 바뀌면 이 쿼리도 같이 바꿀 것** |
+| 조치 | 재사용 감지 기능 배포 후 정함 (토큰 처리 방식이 그 설계에 따라 정해짐) |
+
 ---
 
 ## 사례
