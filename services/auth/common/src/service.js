@@ -1,13 +1,13 @@
 'use strict';
 const express = require('express');
 const promClient = require('prom-client');
-const { createLogger } = require('./logger');
+const { createLogger, REQUEST_ID_HEADER, normalizeRequestId, newRequestId, withRequestId } = require('./logger');
 const { errorHandler, Errors } = require('./errors');
 const { envInt } = require('./config');
 
 /**
  * 모든 서비스 공통 골격
- *  - JSON 바디 파싱, 요청 로그, 지표(/metrics), 헬스체크(/healthz, /readyz)
+ *  - 요청 ID(x-request-id), JSON 바디 파싱, 요청 로그, 지표(/metrics), 헬스체크(/healthz, /readyz)
  *  - 공통 에러 응답 형식
  * 사용:
  *   const svc = createService('auth-service');
@@ -38,6 +38,15 @@ function createService(name) {
     registers: [registry],
   });
 
+  // ---- 요청 추적: x-request-id 를 받고(없으면 생성) 응답 헤더에도 돌려줌 ----
+  // 이 뒤의 모든 처리(로그 · 서비스 호출 · MQTT 발행)가 같은 request_id 를 쓴다 (logger.js 설명 참고)
+  app.use((req, res, next) => {
+    const requestId = normalizeRequestId(req.get(REQUEST_ID_HEADER)) ?? newRequestId();
+    req.requestId = requestId;
+    res.set(REQUEST_ID_HEADER, requestId);
+    withRequestId(requestId, next);
+  });
+
   app.use(express.json({ limit: '100kb' }));
   app.use((req, res, next) => {
     const start = process.hrtime.bigint();
@@ -49,6 +58,7 @@ function createService(name) {
       httpRequests.inc(labels);
       httpDuration.observe(labels, sec);
       logger.info('http request', {
+        request_id: req.requestId, // 응답이 끝난 뒤라 컨텍스트가 없을 수 있어 직접 넣음
         method: req.method, path: req.originalUrl, status: res.statusCode,
         durationMs: Math.round(sec * 1000), userId: req.user?.id,
       });

@@ -166,9 +166,14 @@ export default function DeviceDetailPage() {
     const pct = ((cur - 1) / (top - 1)) * 100;
     controls = (
       <div className="row-card">
-        <div className="rh"><b>호출</b><small>기기 현황 화면에서 합니다</small></div>
+        <div className="rh"><b>호출</b><small>기기 현황 화면에서 합니다 · {device.building}동 공용</small></div>
         <div className="bar" style={{ height: 8 }}><i style={{ width: `${pct}%` }} /></div>
         <div className="bar-labels"><span>1층</span><span>현재 {cur}층</span><span>{top}층</span></div>
+        {Array.isArray(s.queue) && s.queue.length > 0 && (
+          <p className="hint" style={{ marginTop: 10 }}>
+            대기 {s.queue.length}건 · {s.queue.map((q) => `${q.floor}층${q.unit ? `(${q.unit}호)` : ''}`).join(', ')}
+          </p>
+        )}
       </div>
     );
   }
@@ -179,7 +184,9 @@ export default function DeviceDetailPage() {
         <div className="titlebar">
           <Link href="/devices" className="icon-btn" aria-label="기기 현황으로"><BackIcon /></Link>
           <h1>{device.name}</h1>
-          <button className="icon-btn danger" onClick={remove} aria-label="기기 삭제" title="기기 삭제"><TrashIcon /></button>
+          {device.shared
+            ? <span />
+            : <button className="icon-btn danger" onClick={remove} aria-label="기기 삭제" title="기기 삭제"><TrashIcon /></button>}
         </div>
 
         {error && <div className="error-bar">{error}</div>}
@@ -189,7 +196,7 @@ export default function DeviceDetailPage() {
           <div className="pic"><DeviceIcon type={device.type} /></div>
           <div className="state">{summary(device)}</div>
           <div className="meta">
-            {info.label} · {device.location || '-'} · {device.deviceId} ·{' '}
+            {info.label} · {device.shared ? `${device.building}동 공용` : `${device.building}동 ${device.unit}호`} · {device.location || '-'} · {device.deviceId} ·{' '}
             {online ? <span className="online">온라인</span> : <span className="offline">오프라인</span>}
           </div>
         </section>

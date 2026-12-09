@@ -59,6 +59,6 @@
 ## 5. 코드에 처음부터 넣을 것
 
 - [ ] `/metrics` 엔드포인트 (Auth · Device Service · 시뮬레이터)
-- [ ] 요청 ID 헤더(`x-request-id`)를 받아서 다음 서비스와 MQTT 메시지로 전달 (없으면 Gateway에서 생성)
+- [x] 요청 ID 헤더(`x-request-id`)를 받아서 다음 서비스와 MQTT 메시지로 전달 (없으면 Gateway에서 생성) — 2026-12 적용: 공통 모듈 `common/src/logger.js` · `service.js` · `http-client.js` · `mqtt.js`. Gateway(Envoy)가 넣어 주고, 없으면 서비스가 만들어 응답 헤더로 돌려줌. MQTT 는 메시지의 `requestId` 필드
 - [ ] JSON 로그 형식 (3번) 공통 로거 사용
 - [ ] `/health` 엔드포인트 (쿠버네티스 probe용)

@@ -1,7 +1,7 @@
 'use strict';
 /**
  * auth-service : 회원가입 · 로그인 · JWT 발급 (포트 3001)
- *   POST /api/v1/auth/signup        US-01
+ *   POST /api/v1/auth/signup        US-01  (동 building · 호수 unit 필수 → 세대(households)에 연결)
  *   POST /api/v1/auth/login         US-02
  *   POST /api/v1/auth/refresh
  *   POST /api/v1/auth/logout        (인증 필요)
@@ -12,6 +12,10 @@
  * 이 서비스도 다른 서비스처럼 Gateway 가 넣어 준 x-user-id 로 사용자를 식별한다.
  *  - Access 토큰  : aud=homeiot          → Gateway 가 받아들이는 토큰
  *  - Refresh 토큰 : aud=homeiot-refresh  → Gateway 가 거부함. /auth/refresh 에서만 이 서비스가 확인
+ *
+ * 세대(동·호수): 가입할 때 받은 동·호수로 households 를 찾거나 만들고 users.household_id 에 연결한다.
+ * 같은 동·호수로 가입한 사용자는 같은 세대 → 기기를 함께 본다.
+ * Access 토큰에 hid(세대 ID) · building · unit 을 넣어 화면 표시에 쓴다 (권한 판단은 각 서비스가 DB 로 한다).
  */
 const crypto = require('node:crypto');
 const bcrypt = require('bcryptjs');
@@ -45,11 +49,31 @@ const KID = env('JWT_KID', 'homeiot-1');
 const jwk = { ...publicKey.export({ format: 'jwk' }), kid: KID, alg: 'RS256', use: 'sig' };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * 동·호수 정리: "101동" → "101", " 1203호 " → "1203", "0101" → "101"
+ * 숫자가 아니거나 범위를 벗어나면 null (동 1~9999, 호수 1~99999)
+ */
+function normalizeNo(v, maxLen) {
+  if (typeof v !== 'string' && typeof v !== 'number') return null;
+  const s = String(v).trim().replace(/\s+/g, '').replace(/(동|호)$/, '');
+  if (!/^\d+$/.test(s)) return null;
+  const n = Number.parseInt(s, 10);
+  if (!Number.isSafeInteger(n) || n < 1 || String(n).length > maxLen) return null;
+  return String(n);
+}
+
+const USER_SELECT = `
+  SELECT u.user_id, u.email, u.name, u.password_hash, u.household_id, h.building, h.unit
+  FROM users u JOIN households h ON h.household_id = u.household_id`;
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
 function signTokens(user) {
   const base = { issuer: ISSUER, algorithm: 'RS256', keyid: KID, subject: String(user.user_id) };
-  const accessToken = jwt.sign({ typ: 'access', email: user.email, name: user.name }, privateKey,
+  const accessToken = jwt.sign({
+    typ: 'access', email: user.email, name: user.name,
+    hid: Number(user.household_id), building: user.building, unit: user.unit,
+  }, privateKey,
     { ...base, audience: AUDIENCE, expiresIn: ACCESS_TTL });
   const refreshToken = jwt.sign({ typ: 'refresh' }, privateKey,
     { ...base, audience: REFRESH_AUDIENCE, expiresIn: REFRESH_TTL, jwtid: crypto.randomUUID() });
@@ -69,20 +93,41 @@ const r = express.Router();
 // US-01 회원가입
 r.post('/auth/signup', wrap(async (req, res) => {
   const { email, password, name } = req.body ?? {};
+  const building = normalizeNo(req.body?.building, 4);
+  const unit = normalizeNo(req.body?.unit, 5);
   const details = [];
   if (typeof email !== 'string' || !EMAIL_RE.test(email) || email.length > 255) details.push({ field: 'email', message: '이메일 형식이 올바르지 않습니다.' });
   if (typeof password !== 'string' || password.length < 8 || password.length > 72) details.push({ field: 'password', message: '비밀번호는 8자 이상(72자 이하)이어야 합니다.' });
   if (typeof name !== 'string' || !name.trim() || name.length > 50) details.push({ field: 'name', message: '이름을 입력하세요 (50자 이하).' });
+  // 동·호수 필수 (비어 있거나 숫자가 아니면 가입 거절)
+  const empty = (v) => v === undefined || v === null || String(v).trim() === '';
+  if (empty(req.body?.building)) details.push({ field: 'building', message: '동을 입력하세요 (필수).' });
+  else if (!building) details.push({ field: 'building', message: '동은 1~9999 사이 숫자입니다 (예: 101).' });
+  if (empty(req.body?.unit)) details.push({ field: 'unit', message: '호수를 입력하세요 (필수).' });
+  else if (!unit) details.push({ field: 'unit', message: '호수는 1~99999 사이 숫자입니다 (예: 1203).' });
   if (details.length) throw Errors.invalid('입력값을 확인하세요.', details);
 
   const hash = await bcrypt.hash(password, 10);
   try {
-    const { rows } = await pool.query(
-      'INSERT INTO users (email, password_hash, name) VALUES ($1, $2, $3) RETURNING user_id, email, name',
-      [email.toLowerCase(), hash, name.trim()],
-    );
-    logger.info('user signed up', { userId: rows[0].user_id });
-    ok(res, { userId: Number(rows[0].user_id), email: rows[0].email, name: rows[0].name }, 201);
+    const user = await tx(pool, async (db) => {
+      // 세대가 없으면 만들고, 있으면 그 세대를 쓴다 (DO UPDATE 는 기존 행의 id 를 돌려받기 위한 것)
+      const { rows: hh } = await db.query(
+        `INSERT INTO households (building, unit) VALUES ($1, $2)
+         ON CONFLICT (building, unit) DO UPDATE SET building = EXCLUDED.building
+         RETURNING household_id`,
+        [building, unit],
+      );
+      const { rows } = await db.query(
+        'INSERT INTO users (email, password_hash, name, household_id) VALUES ($1, $2, $3, $4) RETURNING user_id, email, name, household_id',
+        [email.toLowerCase(), hash, name.trim(), hh[0].household_id],
+      );
+      return rows[0];
+    });
+    logger.info('user signed up', { userId: user.user_id, householdId: user.household_id });
+    ok(res, {
+      userId: Number(user.user_id), email: user.email, name: user.name,
+      householdId: Number(user.household_id), building, unit,
+    }, 201);
   } catch (e) {
     if (e.code === '23505') throw Errors.emailDuplicated();
     throw e;
@@ -93,7 +138,7 @@ r.post('/auth/signup', wrap(async (req, res) => {
 r.post('/auth/login', wrap(async (req, res) => {
   const { email, password } = req.body ?? {};
   if (typeof email !== 'string' || typeof password !== 'string') throw Errors.invalid('이메일과 비밀번호를 입력하세요.');
-  const { rows } = await pool.query('SELECT user_id, email, name, password_hash FROM users WHERE email = $1', [email.toLowerCase()]);
+  const { rows } = await pool.query(`${USER_SELECT} WHERE u.email = $1`, [email.toLowerCase()]);
   const user = rows[0];
   // 계정 존재 여부를 드러내지 않도록 같은 메시지로 응답
   if (!user || !(await bcrypt.compare(password, user.password_hash))) {
@@ -129,7 +174,7 @@ r.post('/auth/refresh', wrap(async (req, res) => {
       refreshCounter.inc({ result: 'invalid' }); // 2번 작업(재사용 감지)에서 invalid · expired · race · reused 로 나눔
       throw Errors.unauthorized('폐기되었거나 만료된 토큰입니다.');
     }
-    const { rows } = await db.query('SELECT user_id, email, name FROM users WHERE user_id = $1', [payload.sub]);
+    const { rows } = await db.query(`${USER_SELECT} WHERE u.user_id = $1`, [payload.sub]);
     if (!rows[0]) {
       refreshCounter.inc({ result: 'invalid' });
       throw Errors.unauthorized();
@@ -155,10 +200,15 @@ r.post('/auth/logout', requireUser, wrap(async (req, res) => {
 }));
 
 r.get('/users/me', requireUser, wrap(async (req, res) => {
-  const { rows } = await pool.query('SELECT user_id, email, name, created_at FROM users WHERE user_id = $1', [req.user.id]);
+  const { rows } = await pool.query(
+    `SELECT u.user_id, u.email, u.name, u.created_at, u.household_id, h.building, h.unit, h.elevator_enabled
+     FROM users u JOIN households h ON h.household_id = u.household_id WHERE u.user_id = $1`, [req.user.id]);
   if (!rows[0]) throw Errors.notFound('사용자를 찾을 수 없습니다.');
   const u = rows[0];
-  ok(res, { userId: Number(u.user_id), email: u.email, name: u.name, createdAt: u.created_at });
+  ok(res, {
+    userId: Number(u.user_id), email: u.email, name: u.name, createdAt: u.created_at,
+    householdId: Number(u.household_id), building: u.building, unit: u.unit, elevatorEnabled: u.elevator_enabled,
+  });
 }));
 
 r.get('/auth/.well-known/jwks.json', (req, res) => res.json({ keys: [jwk] }));

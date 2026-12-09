@@ -13,7 +13,7 @@
              └─ Grafana Explore (LogQL로 검색)
 ```
 
-- Node.js 서비스 5개(auth · device · control · telemetry · simulator)는 공통 로거로 요청마다 `http request` 로그를 남깁니다: `service`, `method`, `path`, `status`, `durationMs`, `userId`
+- Node.js 서비스 5개(auth · device · control · telemetry · simulator)는 공통 로거로 요청마다 `http request` 로그를 남깁니다: `service`, `request_id`, `method`, `path`, `status`, `durationMs`, `userId`
 - 그래서 `| json` 한 번으로 필드를 꺼내 `status >= 400` 처럼 조건 검색이 됩니다
 
 ## 사례 1. "기기 제어가 안 돼요" — Loki로 서비스 간 원인 추적 (2026-11-26, dev 재현)
@@ -65,7 +65,18 @@ control과 device 로그를 한 번에, 에러(400 이상)만 검색:
 | 문제 | 개선 |
 |---|---|
 | 로그에 `status`(404)만 있고 에러 코드(`DEVICE_NOT_FOUND`)는 없음 | 에러 응답 시 `code` 도 로그에 남기기 |
-| 두 로그를 시각 · userId · 경로로 짝지음 (요청이 많으면 헷갈림) | `x-request-id` 를 Gateway에서 만들어 서비스 사이에 전달하고 로그에 남기기 ([관측 설계 5절](observability.md) 체크리스트 항목) |
+| 두 로그를 시각 · userId · 경로로 짝지음 (요청이 많으면 헷갈림) | **적용함 (2026-12)**: `x-request-id` 를 받아(없으면 생성) 서비스 호출 · MQTT 메시지로 전달하고 모든 로그에 `request_id` 로 남김 → 아래 "개선 후 같은 사례 찾기" |
+
+### 개선 후 같은 사례 찾기 (request_id)
+
+응답 헤더 `x-request-id` 값(브라우저 개발자 도구 → Network → 응답 헤더) 하나로 control · device · telemetry · simulator 로그를 한 번에 봅니다.
+
+```logql
+{namespace="home-iot"} | json | request_id="<응답 헤더의 x-request-id>"
+```
+
+- 서비스 사이(control → device)는 `x-request-id` 헤더, MQTT(명령 · 상태 · 엘리베이터 호출)는 메시지의 `requestId` 필드로 같은 ID가 이어집니다
+- DB 에서도 `device_events.payload->>'requestId'` 로 그 요청이 만든 상태 변경 · 명령 기록을 찾을 수 있습니다
 
 ## 사례 2. CI에서 sample 빌드 실패 — Jenkins 로그로 원인 찾기 (2026-11-19)
 

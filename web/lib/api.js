@@ -30,14 +30,17 @@ export const tokens = {
   },
 };
 
-/** JWT payload 에서 이름·이메일 꺼내기 (화면 표시용, 검증 아님) */
+/** JWT payload 에서 이름·이메일·세대(동·호수) 꺼내기 (화면 표시용, 검증 아님) */
 export function currentUser() {
   const t = tokens.access;
   if (!t) return null;
   try {
     const json = atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'));
     const p = JSON.parse(decodeURIComponent(escape(json)));
-    return { id: Number(p.sub), name: p.name, email: p.email };
+    return {
+      id: Number(p.sub), name: p.name, email: p.email,
+      householdId: p.hid ?? null, building: p.building ?? null, unit: p.unit ?? null,
+    };
   } catch {
     return null;
   }

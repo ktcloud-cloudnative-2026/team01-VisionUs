@@ -80,7 +80,8 @@ export function setup() {
       { ...JSON_HDR, responseCallback: http.expectedStatuses(200, 401) });
     let res = login();
     if (res.status === 401) {
-      http.post(`${BASE}/api/v1/auth/signup`, JSON.stringify({ email: email(a), password: PASSWORD, name: `k6 집 ${a}` }), JSON_HDR);
+      // 세대(동·호수) 필수: 테스트 집은 모두 900동, 호수 = 집 번호 (집마다 다른 세대)
+      http.post(`${BASE}/api/v1/auth/signup`, JSON.stringify({ email: email(a), password: PASSWORD, name: `k6 집 ${a}`, building: '900', unit: String(a) }), JSON_HDR);
       res = login();
     }
     if (res.status !== 200) fail(`계정 ${email(a)} 로그인 실패 ${res.status}`);

@@ -201,12 +201,13 @@ ssh -N t1-grafana        # 내 PC PowerShell, 창을 열어 둔 채로
 | 느린 요청 (1초 이상) | `{namespace="home-iot"} \| json \| durationMs > 1000` |
 | 5xx 응답만 | `{namespace="home-iot"} \| json \| status >= 500` |
 | 한 사용자의 요청 따라가기 | `{namespace="home-iot"} \| json \| userId="<사용자 id>"` |
+| 한 요청을 서비스 · MQTT 건너 따라가기 | `{namespace="home-iot"} \| json \| request_id="<x-request-id 값>"` |
 | web 로그 (지표가 없는 서비스) | `{namespace="home-iot", app="web"}` |
 | MQTT 브로커 로그 | `{namespace="home-iot", app="mosquitto", container="mosquitto"}` |
 | exporter 로그 | `{namespace="home-iot", app="mosquitto", container="exporter"}` |
 
-- 로그 한 줄의 필드: `time` · `level` · `service` · `msg`, HTTP 요청 로그는 `method` · `path` · `status` · `durationMs` · `userId` (`common/src/logger.js` · `service.js`)
-- 관측 설계의 `request_id` 는 아직 코드에 없습니다 ([관측 설계](./observability.md) 5절 체크리스트)
+- 로그 한 줄의 필드: `time` · `level` · `service` · `request_id`(요청 처리 중일 때) · `msg`, HTTP 요청 로그는 `method` · `path` · `status` · `durationMs` · `userId` (`common/src/logger.js` · `service.js`)
+- `request_id` 는 응답 헤더 `x-request-id` 와 같은 값이고, 서비스 호출 · MQTT 메시지(`requestId`)로 이어집니다 ([관측 설계](./observability.md) 5절)
 
 ## 6. 패널 직접 만들기
 
