@@ -87,6 +87,8 @@ function createService(name) {
     app.use(errorHandler(logger));
     const p = port ?? envInt('PORT', 3000);
     const server = app.listen(p, () => logger.info(`${name} listening`, { port: p }));
+    server.keepAliveTimeout = 75_000; // keep idle conn 75s (> envoy 60s, node default 5s)
+    server.headersTimeout = 76_000;   // must be > keepAliveTimeout
     // 종료 순서: 새 연결 차단 → 처리 중인 요청이 끝날 때까지 기다림 → DB·MQTT 닫기 → 종료
     let shuttingDown = false;
     const shutdown = async (sig) => {

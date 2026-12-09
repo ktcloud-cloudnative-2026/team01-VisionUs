@@ -77,6 +77,8 @@ function createService(name) {
     app.use(errorHandler(logger));
     const p = port ?? envInt('PORT', 3000);
     const server = app.listen(p, () => logger.info(`${name} listening`, { port: p }));
+    server.keepAliveTimeout = 75_000; // keep idle conn 75s (> envoy 60s, node default 5s)
+    server.headersTimeout = 76_000;   // must be > keepAliveTimeout
     const shutdown = async (sig) => {
       logger.info('shutting down', { sig });
       server.close();
