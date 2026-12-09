@@ -23,7 +23,7 @@ images:
 - name: ghcr.io/ktcloud-cloudnative-2026/team01-visionus/sample
   newTag: sha-b40ce09
 - name: ghcr.io/ktcloud-cloudnative-2026/team01-visionus/simulator
-  newTag: sha-da6a9d8
+  newTag: sha-29cd126
 - name: ghcr.io/ktcloud-cloudnative-2026/team01-visionus/telemetry
   newTag: sha-29cd126
 - name: ghcr.io/ktcloud-cloudnative-2026/team01-visionus/web
