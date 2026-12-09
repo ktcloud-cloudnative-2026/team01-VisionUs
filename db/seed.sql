@@ -5,8 +5,10 @@
 --   - 비밀번호 원문 · 해시를 Git에 두지 않으려고 해시를 변수로 받습니다 (만드는 법: docs/db-seed.md)
 --   - 여러 번 실행해도 같은 데이터가 두 번 들어가지 않습니다 (ON CONFLICT DO NOTHING · 존재 확인)
 --
--- 들어가는 것
---   집 2개: demo1@visionus.test (기기 6종 전부), demo2@visionus.test (조명 · 에어컨)
+-- 들어가는 것 (세대 단위)
+--   세대 2개 (둘 다 101동 → 공용 엘리베이터 1대를 함께 씀)
+--     demo1@visionus.test = 101동 1203호 (세대 기기 5종), demo2@visionus.test = 101동 1504호 (조명 · 에어컨)
+--   101동 공용 엘리베이터 elevator-101 (두 세대 모두 "사용")
 --   기기 현재 상태(초기값), 최근 제어 명령 · 엘리베이터 호출 · 이벤트 기록 몇 줄
 \set ON_ERROR_STOP on
 \if :{?schema}
@@ -30,27 +32,42 @@ SET client_min_messages = warning;
 SET search_path TO :"schema";
 BEGIN;
 
--- 1. 사용자 (auth)
-INSERT INTO users (email, password_hash, name) VALUES
-    ('demo1@visionus.test', :'pw_hash', '데모 1번 집'),
-    ('demo2@visionus.test', :'pw_hash', '데모 2번 집')
+-- 1. 세대 + 사용자 (auth)
+INSERT INTO households (building, unit, elevator_enabled) VALUES
+    ('101', '1203', true),
+    ('101', '1504', true)
+ON CONFLICT (building, unit) DO NOTHING;
+
+INSERT INTO users (email, password_hash, name, household_id)
+SELECT u.email, :'pw_hash', u.name, h.household_id
+FROM (VALUES
+    ('demo1@visionus.test', '데모 1번 집', '101', '1203'),
+    ('demo2@visionus.test', '데모 2번 집', '101', '1504')
+) AS u(email, name, building, unit)
+JOIN households h ON h.building = u.building AND h.unit = u.unit
 ON CONFLICT (email) DO NOTHING;
 
 -- 2. 기기 (device). 처음엔 offline, 시뮬레이터가 붙으면 telemetry가 online으로 바꿈
-INSERT INTO devices (device_id, user_id, name, type, location)
-SELECT d.device_id, u.user_id, d.name, d.type, d.location
+--    세대 기기: household_id = 사용자의 세대 / 공용 엘리베이터: household_id NULL, 동(building)만
+INSERT INTO devices (device_id, household_id, building, user_id, name, type, location)
+SELECT d.device_id, u.household_id, h.building, u.user_id, d.name, d.type, d.location
 FROM (VALUES
     ('demo1-light-living',   'demo1@visionus.test', '거실 조명',     'light',    '거실'),
     ('demo1-aircon-living',  'demo1@visionus.test', '거실 에어컨',   'aircon',   '거실'),
     ('demo1-heater-room',    'demo1@visionus.test', '안방 난방기',   'heater',   '안방'),
     ('demo1-purifier-room',  'demo1@visionus.test', '안방 공기청정기', 'purifier', '안방'),
     ('demo1-curtain-living', 'demo1@visionus.test', '거실 커튼',     'curtain',  '거실'),
-    ('demo1-elevator',       'demo1@visionus.test', '엘리베이터',    'elevator', '공용'),
     ('demo2-light-room',     'demo2@visionus.test', '방 조명',       'light',    '방'),
     ('demo2-aircon-room',    'demo2@visionus.test', '방 에어컨',     'aircon',   '방')
 ) AS d(device_id, email, name, type, location)
 JOIN users u ON u.email = d.email
+JOIN households h ON h.household_id = u.household_id
 ON CONFLICT (device_id) DO NOTHING;
+
+INSERT INTO devices (device_id, household_id, building, user_id, name, type, location)
+SELECT 'elevator-101', NULL, '101', u.user_id, '101동 엘리베이터', 'elevator', '공용'
+FROM users u WHERE u.email = 'demo1@visionus.test'
+ON CONFLICT DO NOTHING;
 
 -- 3. 기기 현재 상태 (device). 서비스의 기기별 초기 상태(common/src/devices.js initialState)와 같게 둠
 --    시뮬레이터는 기기를 만들 때 이 초기 상태로 시작해 보고하므로, 다르게 넣으면 바로 덮어써지고 이벤트가 하나 더 생김
@@ -60,7 +77,7 @@ INSERT INTO device_states (device_id, power, state) VALUES
     ('demo1-heater-room',    'off', '{"temperature": 22}'),
     ('demo1-purifier-room',  'off', '{"fanSpeed": "mid"}'),
     ('demo1-curtain-living', NULL,  '{"position": 0}'),
-    ('demo1-elevator',       NULL,  '{"currentFloor": 1, "callStatus": "idle", "targetFloor": null}'),
+    ('elevator-101',         NULL,  '{"currentFloor": 1, "callStatus": "idle", "targetFloor": null}'),
     ('demo2-light-room',     'off', '{"brightness": 70}'),
     ('demo2-aircon-room',    'off', '{"temperature": 24, "mode": "cool"}')
 ON CONFLICT (device_id) DO NOTHING;
@@ -79,9 +96,10 @@ JOIN users u ON u.email = c.email
 ON CONFLICT (command_id) DO NOTHING;
 
 -- 5. 엘리베이터 호출 (control)
-INSERT INTO elevator_calls (call_id, device_id, user_id, floor, direction, status, requested_at)
-SELECT 'call-seed-0001', 'demo1-elevator', u.user_id, 1, 'down', 'arrived', now() - interval '15 minutes'
-FROM users u WHERE u.email = 'demo1@visionus.test'
+--    1504호(15층)에서 호출했고 도착까지 끝난 기록
+INSERT INTO elevator_calls (call_id, device_id, user_id, household_id, floor, direction, status, requested_at)
+SELECT 'call-seed-0001', 'elevator-101', u.user_id, u.household_id, 15, NULL, 'arrived', now() - interval '15 minutes'
+FROM users u WHERE u.email = 'demo2@visionus.test'
 ON CONFLICT (call_id) DO NOTHING;
 
 -- 6. 이벤트 기록 (telemetry). 이미 시드 이벤트가 있으면 넣지 않음
@@ -100,7 +118,8 @@ WHERE NOT EXISTS (SELECT 1 FROM device_events WHERE payload @> '{"seed": true}')
 COMMIT;
 
 -- 결과 확인
-SELECT u.email, count(d.*) AS devices
-FROM users u LEFT JOIN devices d ON d.user_id = u.user_id
+SELECT h.building || '동 ' || h.unit || '호' AS household, u.email, h.elevator_enabled,
+       (SELECT count(*) FROM devices d WHERE d.household_id = h.household_id) AS devices
+FROM users u JOIN households h ON h.household_id = u.household_id
 WHERE u.email LIKE 'demo_@visionus.test'
-GROUP BY u.email ORDER BY u.email;
+ORDER BY h.building, h.unit;
