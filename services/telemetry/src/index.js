@@ -9,10 +9,16 @@
  *   .../status   → 기기가 직접 보고한 online/offline 반영
  *   .../command  → COMMAND_SENT 이벤트
  * 주기 작업: OFFLINE_AFTER_SEC 동안 보고가 없으면 offline 전환 + OFFLINE 이벤트
+ *
+ * 토픽의 homeId 는 세대 키(homeKey): 세대 기기 <동>-<호수> (101-1203), 동 공용 엘리베이터 <동>-common (101-common)
+ * 기기의 실제 세대 키와 토픽의 세대 키가 다르면 무시한다 (다른 세대 기기로 위장한 보고 차단)
+ *
+ * 요청 추적: 메시지의 requestId 를 이벤트 기록(device_events.payload.requestId)에도 남긴다
+ *  → DB 에서도 그 요청이 만든 상태 변경 · 명령 기록을 찾을 수 있다 (로그에는 공통 로거가 request_id 로 남김)
  */
 const {
   createService, createPool, requireUser, connectMqtt, callService, express, env, envInt,
-  Errors, ok, wrap, tx, ALL_TOPICS, parseTopic, sharedTopic,
+  Errors, ok, wrap, tx, ALL_TOPICS, parseTopic, sharedTopic, currentRequestId,
 } = require('@homeiot/common');
 
 const svc = createService('telemetry-service');
@@ -35,16 +41,21 @@ void onlineGauge;
 
 const sameJson = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
-/** 기기 상태 보고 처리. homeId(=user_id)와 기기 소유자가 다르면 무시 */
+const HOME_KEY_RE = /^[1-9][0-9]{0,3}-([1-9][0-9]{0,4}|common)$/;
+/** devices 테이블 한 줄의 세대 키 (SQL 조각). 세대 기기 = 동-호수, 공용 = 동-common */
+const HOME_KEY_OF_DEVICE = `(devices.building || '-' || COALESCE(
+  (SELECT h.unit FROM households h WHERE h.household_id = devices.household_id), 'common'))`;
+
+/** 기기 상태 보고 처리. homeId(세대 키)와 기기의 세대가 다르면 무시 */
 async function handleState(homeId, deviceId, msg) {
   if (msg.error) return; // 명령 실패 응답은 상태 변경 없음
   const power = msg.power === 'on' || msg.power === 'off' ? msg.power : null;
   const state = msg.state && typeof msg.state === 'object' ? msg.state : {};
   await tx(pool, async (db) => {
     const { rows } = await db.query(
-      `SELECT d.status, s.power, s.state FROM devices d
-       LEFT JOIN device_states s ON s.device_id = d.device_id
-       WHERE d.device_id = $1 AND d.user_id = $2 FOR UPDATE OF d`,
+      `SELECT devices.status, s.power, s.state FROM devices
+       LEFT JOIN device_states s ON s.device_id = devices.device_id
+       WHERE devices.device_id = $1 AND ${HOME_KEY_OF_DEVICE} = $2 FOR UPDATE OF devices`,
       [deviceId, homeId]);
     if (!rows[0]) return;
     const prev = rows[0];
@@ -60,7 +71,8 @@ async function handleState(homeId, deviceId, msg) {
         [deviceId, power, state]);
       await db.query(
         "INSERT INTO device_events (device_id, event_type, payload) VALUES ($1, 'STATE_CHANGED', $2)",
-        [deviceId, { before: { power: prev.power, state: prev.state }, after: { power, state }, commandId: msg.commandId ?? null }]);
+        [deviceId, { before: { power: prev.power, state: prev.state }, after: { power, state }, commandId: msg.commandId ?? null, requestId: currentRequestId() }]);
+      if (msg.commandId) logger.info('state changed by command', { deviceId, commandId: msg.commandId });
     }
   });
 }
@@ -69,7 +81,7 @@ async function handleStatus(homeId, deviceId, msg) {
   if (msg.status !== 'online' && msg.status !== 'offline') return;
   const { rows } = await pool.query(
     `UPDATE devices SET status = $3::varchar, last_seen_at = CASE WHEN $3::varchar = 'online' THEN now() ELSE last_seen_at END
-     WHERE device_id = $1 AND user_id = $2 AND status <> $3::varchar RETURNING device_id`,
+     WHERE device_id = $1 AND ${HOME_KEY_OF_DEVICE} = $2 AND status <> $3::varchar RETURNING device_id`,
     [deviceId, homeId, msg.status]);
   if (rows[0]) {
     await pool.query('INSERT INTO device_events (device_id, event_type, payload) VALUES ($1, $2, $3)',
@@ -81,8 +93,8 @@ async function handleCommand(homeId, deviceId, msg) {
   await pool.query(
     `INSERT INTO device_events (device_id, event_type, payload)
      SELECT $1::varchar, 'COMMAND_SENT', $3::jsonb
-     WHERE EXISTS (SELECT 1 FROM devices WHERE device_id = $1::varchar AND user_id = $2::bigint)`,
-    [deviceId, homeId, { commandId: msg.commandId, command: msg.command, params: msg.params ?? {} }]);
+     WHERE EXISTS (SELECT 1 FROM devices WHERE device_id = $1::varchar AND ${HOME_KEY_OF_DEVICE} = $2::text)`,
+    [deviceId, homeId, { commandId: msg.commandId, command: msg.command, params: msg.params ?? {}, requestId: currentRequestId() }]);
 }
 
 const mqtt = connectMqtt('telemetry-service', logger, {
@@ -93,7 +105,7 @@ const mqtt = connectMqtt('telemetry-service', logger, {
   ],
   onMessage: async (topic, payload) => {
     const t = parseTopic(topic);
-    if (!t || !payload || !t.deviceId || !/^\d+$/.test(t.homeId)) return;
+    if (!t || !payload || !t.deviceId || !HOME_KEY_RE.test(t.homeId)) return;
     msgCounter.inc({ channel: t.channel });
     if (t.channel === 'state') await handleState(t.homeId, t.deviceId, payload);
     else if (t.channel === 'status') await handleStatus(t.homeId, t.deviceId, payload);

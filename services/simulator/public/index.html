@@ -33,7 +33,7 @@
   .dot.ok { background:var(--ok); } .dot.off { background:var(--off); }
 
   /* 요약 */
-  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr)); gap:20px; }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr)); gap:20px; }
   .stat-card { display:flex; align-items:center; gap:16px; padding:18px 20px; box-shadow:0 2px 0 #C9C2E3,0 10px 20px rgba(36,18,94,.22); }
   .num { font-size:30px; font-weight:500; } .num small { font-size:15px; margin-left:4px; }
 
@@ -111,6 +111,26 @@
   .card .callbox { padding:8px 11px; border-radius:10px; } .card .callbox strong { font-size:13px; }
   .card .note { padding:10px 11px; gap:8px; font-size:12px; border-radius:10px; }
   .card .last { font-size:11px; }
+  /* 동 · 세대 묶음 */
+  .filters { display:flex; flex-wrap:wrap; align-items:center; gap:12px 20px; padding:12px 20px; }
+  .filters label { display:inline-flex; align-items:center; gap:8px; font-size:13px; font-weight:700; color:var(--label); }
+  .filters select { height:40px; min-width:140px; padding:0 12px; border:none; border-radius:10px; background:var(--soft); box-shadow:0 3px 0 var(--soft-shadow); color:var(--label); font-family:inherit; font-size:13px; font-weight:700; cursor:pointer; }
+  .filters .cap { margin-left:auto; }
+  #devices { display:flex; flex-direction:column; gap:28px; }
+  .bldg { display:flex; flex-direction:column; gap:16px; }
+  .bldg-head { display:flex; align-items:center; gap:12px; padding:12px 18px; }
+  .bldg-head h2 { margin:0; font-size:18px; font-weight:700; }
+  .bldg-head .cap { margin-left:auto; }
+  .unit-group { display:flex; flex-direction:column; gap:10px; }
+  .unit-title { display:flex; align-items:center; gap:8px; padding-left:4px; color:#fff; font-size:15px; font-weight:700; text-shadow:0 1px 2px rgba(20,10,60,.35); }
+  .unit-title small { font-size:12px; font-weight:400; opacity:.9; }
+  .tag { display:inline-flex; padding:2px 10px; border-radius:999px; background:#fff; color:var(--accent); font-size:11.5px; font-weight:700; text-shadow:none; }
+  .queue { display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:11.5px; color:var(--muted); }
+  .queue b { padding:3px 9px; border-radius:999px; background:#fff; color:var(--label); font-weight:700; box-shadow:0 1px 0 #C9C2E3; }
+  .hall { display:flex; align-items:center; gap:8px; font-size:11.5px; color:#4E4878; }
+  .hall input { width:72px; height:34px; padding:0 8px; border:none; border-radius:8px; background:#fff; box-shadow:inset 0 1px 3px rgba(40,20,90,.2); font-family:inherit; font-size:13px; color:var(--text); }
+  .hall button { height:34px; padding:0 14px; border:none; border-radius:8px; background:var(--accent); box-shadow:0 3px 0 var(--accent-dark); color:#fff; font-family:inherit; font-size:12px; font-weight:700; cursor:pointer; }
+  .hall button:disabled { background:#A49BCF; box-shadow:none; }
   .empty { display:flex; flex-direction:column; align-items:center; gap:10px; padding:56px 24px; text-align:center; color:var(--off); }
   .empty strong { color:var(--text); font-size:18px; }
 
@@ -145,13 +165,18 @@
     <div class="logo"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg></div>
     <div class="col grow">
       <h1>가전 기기 시뮬레이터</h1>
-      <p class="cap">사용자 화면에서 기기를 등록하면 가상 기기가 생기고, 명령을 받으면 상태를 바꿔 발행합니다. 여기서 바꾸는 값은 기기를 손으로 조작한 경우로 발행됩니다. 상태는 실시간으로 반영됩니다.</p>
+      <p class="cap">사용자 화면에서 기기를 등록하면 그 세대(동·호수)에 가상 기기가 생기고, 명령을 받으면 상태를 바꿔 발행합니다. 여기서 바꾸는 값은 기기를 손으로 조작한 경우로 발행됩니다. 상태는 실시간으로 반영됩니다.</p>
     </div>
     <span class="pill" data-mqtt><span class="dot"></span><span>MQTT 연결 안 됨</span></span>
     <a class="btn-soft" href="#log"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>이벤트 로그</a>
   </header>
+  <section class="panel filters" aria-label="동 · 세대 선택">
+    <label for="f-bldg">동 <select id="f-bldg"><option value="">전체 동</option></select></label>
+    <label for="f-unit">세대 <select id="f-unit"><option value="">전체 세대</option></select></label>
+    <span class="cap">엘리베이터는 동마다 1대를 같은 동 세대가 함께 씁니다 (공용)</span>
+  </section>
   <section class="stats" id="stats" aria-label="요약"></section>
-  <section class="grid" id="devices" aria-label="기기 목록"></section>
+  <section id="devices" aria-label="기기 목록"></section>
 </div>
 
 <!-- 화면 2: 이벤트 로그 -->
@@ -183,7 +208,9 @@ const MAX_LOG = 200;
 
 const devices = new Map();   // key = homeId/deviceId
 let logs = [];               // 최신이 앞
-let holdKey = null;          // 슬라이더를 끄는 중인 카드는 다시 그리지 않음
+let holdKey = null;          // 슬라이더·층 입력을 조작 중인 카드는 다시 그리지 않음
+const filter = { bldg: '', unit: '' }; // 동 · 세대 선택 ('' = 전체, unit 'common' = 공용)
+const hallFloor = new Map();  // 엘리베이터 카드별 호출 층 입력값
 
 // ---------- 공통 ----------
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -204,7 +231,12 @@ const ICONS = {
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   up: '<path d="M6 15l6-6 6 6"/>',
   down: '<path d="M6 9l6 6 6-6"/>',
+  home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
 };
+const num = (v) => { const n = Number.parseInt(v, 10); return Number.isNaN(n) ? Infinity : n; };
+const unitKey = (d) => (d.shared ? 'common' : String(d.unit ?? '?'));
+const unitLabel = (d) => (d.shared ? '공용' : `${d.unit}호`);
+const callLabel = (c) => `${c.floor}층${c.unit ? ` (${c.unit}호)` : c.source === 'sim' ? ' (승강장)' : ''}`;
 const icon = (name, size = 24, sw = 1.8) =>
   `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`;
 
@@ -289,9 +321,14 @@ function cardHtml(d) {
       const txt = cs === 'arriving' ? `${s.targetFloor}층으로 이동 중` : cs === 'arrived' ? '도착' : '호출 대기';
       const dir = cs === 'arriving' ? icon(s.targetFloor > s.currentFloor ? 'up' : 'down', 16, 2.6) : '';
       const note = cs === 'arriving' ? '한 층씩 이동합니다. 도착 처리를 누르면 바로 도착합니다'
-        : cs === 'arrived' ? '잠시 뒤 호출 대기로 돌아갑니다' : '사용자 화면에서 호출하면 이동을 시작합니다';
-      const call = d.call ? `<div class="callbox"><span class="cap">호출</span><strong>${esc(d.call.callId)}</strong><span class="cap">목표 ${esc(d.call.floor)}층</span></div>` : '';
+        : cs === 'arrived' ? '문이 열려 있습니다. 잠시 뒤 다음 호출로 이동합니다' : '같은 동 세대가 호출하면 받은 순서대로 이동합니다';
+      const call = d.call ? `<div class="callbox"><span class="cap">${d.call.unit ? esc(d.call.unit) + '호 호출' : d.call.source === 'sim' ? '승강장 호출' : '호출'}</span><strong>${esc(d.call.floor)}층</strong><span class="cap">${esc(d.call.callId)}</span></div>` : '';
+      const q = d.queue || [];
+      const queue = `<div class="queue"><span>대기 ${q.length}건</span>${q.map((c) => `<b>${esc(callLabel(c))}</b>`).join('')}</div>`;
+      const hf = hallFloor.get(d.key) ?? 1;
+      const hall = `<div class="hall"><span>승강장 호출</span><input type="number" min="-10" max="200" value="${esc(hf)}" data-hall aria-label="호출 층"${dis}><span>층</span><button data-act="hall"${dis}>호출</button></div>`;
       body = `<div class="elev"><div class="col"><span class="cap">현재 층</span><strong class="floor">${esc(s.currentFloor)}F</strong><span class="dir">${dir}${esc(txt)}</span></div>${call}</div>`
+        + queue + hall
         + `<div class="note">${icon('clock', 20, 2)}<span>${note}</span></div>`;
       foot = `<div class="split"><button class="${d.call ? 'sel' : ''}" data-act="arrive"${d.call && !off ? '' : ' disabled'}>도착 처리</button></div>`;
       break;
@@ -305,47 +342,101 @@ function cardHtml(d) {
     ? `<button class="ibtn" data-act="conn" aria-label="다시 연결" title="다시 연결">${icon('plug', 18, 2.2)}</button>`
     : `<button class="ibtn" data-act="conn" aria-label="연결 끊기" title="연결 끊기">${icon('unplug', 18, 2.2)}</button>`;
   const where = [d.name, d.location].filter(Boolean).join(' · ');
+  const shared = d.shared ? '<span class="tag">공용</span>' : '';
 
   return `<article class="panel card${off ? ' offline' : ''}" data-key="${esc(d.key)}">
-    <div class="phead"><span class="chip">${esc(d.typeLabel)}</span><span class="pid" title="${esc(d.deviceId)} · home ${esc(d.homeId)}"><b>${esc(d.deviceId)}</b>${where ? ' · ' + esc(where) : ''}</span>${st}${conn}</div>
+    <div class="phead"><span class="chip">${esc(d.typeLabel)}</span>${shared}<span class="pid" title="${esc(d.deviceId)} · home ${esc(d.homeId)}"><b>${esc(d.deviceId)}</b>${where ? ' · ' + esc(where) : ''}</span>${st}${conn}</div>
     <div class="body">${body}<p class="last">${icon('clock', 14, 2)}마지막 명령 ${time(d.lastCommandAt)}</p></div>
     ${foot}</article>`;
 }
 
 // ---------- 그리기 ----------
-function sorted() {
-  return [...devices.values()].sort((a, b) => (ORDER.indexOf(a.type) - ORDER.indexOf(b.type)) || a.key.localeCompare(b.key));
+// 세대를 고르면 그 동의 공용 엘리베이터도 함께 보여 준다 (그 세대가 같이 쓰는 기기)
+const visible = (d) => (!filter.bldg || d.building === filter.bldg)
+  && (!filter.unit || unitKey(d) === filter.unit || (d.shared && filter.unit !== 'common'));
+const shown = () => [...devices.values()].filter(visible);
+
+/** 동 → 세대(공용 먼저, 호수 순) → 기기 종류 순으로 묶기 */
+function grouped(list) {
+  const bldgs = new Map();
+  for (const d of list) {
+    if (!bldgs.has(d.building)) bldgs.set(d.building, new Map());
+    const units = bldgs.get(d.building);
+    const k = unitKey(d);
+    if (!units.has(k)) units.set(k, []);
+    units.get(k).push(d);
+  }
+  const unitOrder = (a, b) => (a === 'common' ? -1 : b === 'common' ? 1 : num(a) - num(b));
+  return [...bldgs.entries()].sort((a, b) => num(a[0]) - num(b[0])).map(([bldg, units]) => ({
+    bldg,
+    units: [...units.entries()].sort((a, b) => unitOrder(a[0], b[0])).map(([unit, ds]) => ({
+      unit,
+      devices: ds.sort((a, b) => (ORDER.indexOf(a.type) - ORDER.indexOf(b.type)) || a.deviceId.localeCompare(b.deviceId)),
+    })),
+  }));
+}
+
+/** 동 · 세대 선택 목록 다시 채우기 (선택값은 유지, 없어진 값이면 전체로) */
+function renderFilters() {
+  const all = [...devices.values()];
+  const bldgs = [...new Set(all.map((d) => d.building))].sort((a, b) => num(a) - num(b));
+  if (filter.bldg && !bldgs.includes(filter.bldg)) { filter.bldg = ''; filter.unit = ''; }
+  const inB = all.filter((d) => !filter.bldg || d.building === filter.bldg);
+  const units = [...new Set(inB.map(unitKey))].sort((a, b) => (a === 'common' ? -1 : b === 'common' ? 1 : num(a) - num(b)));
+  if (filter.unit && !units.includes(filter.unit)) filter.unit = '';
+  const opt = (v, t, cur) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`;
+  document.getElementById('f-bldg').innerHTML = opt('', '전체 동', filter.bldg) + bldgs.map((b) => opt(b, `${b}동`, filter.bldg)).join('');
+  document.getElementById('f-unit').innerHTML = opt('', '전체 세대', filter.unit)
+    + units.map((u) => opt(u, u === 'common' ? '공용 (엘리베이터)' : `${u}호`, filter.unit)).join('');
 }
 
 function renderStats() {
-  const list = [...devices.values()];
-  const elev = list.find((d) => d.type === 'elevator');
+  const list = shown();
+  const elevs = list.filter((d) => d.type === 'elevator');
   let elevTxt = '-', elevSub = '';
-  if (elev) {
-    elevTxt = `${elev.state.currentFloor}F`;
-    if (elev.state.callStatus === 'arriving') elevSub = ` → ${elev.state.targetFloor}F`;
+  if (elevs.length === 1) {
+    const e = elevs[0];
+    elevTxt = `${e.state.currentFloor}F`;
+    if (e.state.callStatus === 'arriving') elevSub = ` → ${e.state.targetFloor}F`;
+  } else if (elevs.length > 1) {
+    elevTxt = elevs.length; elevSub = '대';
   }
-  const box = (name, cap, num, unit) =>
-    `<div class="panel stat-card"><div class="logo lg">${icon(name, 26, 2)}</div><div class="col"><span class="cap">${cap}</span><strong class="num">${esc(num)}<small>${esc(unit)}</small></strong></div></div>`;
+  const households = new Set(list.filter((d) => !d.shared).map((d) => `${d.building}-${d.unit}`)).size;
+  const box = (name, cap, n, unit) =>
+    `<div class="panel stat-card"><div class="logo lg">${icon(name, 26, 2)}</div><div class="col"><span class="cap">${cap}</span><strong class="num">${esc(n)}<small>${esc(unit)}</small></strong></div></div>`;
   document.getElementById('stats').innerHTML =
-    box('chip', '가상 기기', list.length, '대')
+    box('home', '세대', households, '세대')
+    + box('chip', '가상 기기', list.length, '대')
     + box('power', '켜진 기기', list.filter((d) => d.power === 'on').length, '대')
     + box('unplug', '연결 끊김', list.filter((d) => !d.connected).length, '대')
     + box('elevator', '엘리베이터', elevTxt, elevSub);
 }
 
 function renderDevices() {
+  renderFilters();
   const el = document.getElementById('devices');
+  const list = shown();
   if (!devices.size) {
-    el.innerHTML = `<div class="panel empty" style="grid-column:1/-1">${icon('chip', 40)}<strong>등록된 기기가 없습니다</strong><span class="cap">사용자 화면의 “기기 등록”에서 기기를 추가하세요.</span></div>`;
+    el.innerHTML = `<div class="panel empty">${icon('chip', 40)}<strong>등록된 기기가 없습니다</strong><span class="cap">사용자 화면의 “기기 등록”에서 기기를 추가하세요. 엘리베이터는 기기 현황의 “공용 엘리베이터”에서 사용으로 설정하면 생깁니다.</span></div>`;
+  } else if (!list.length) {
+    el.innerHTML = `<div class="panel empty">${icon('chip', 40)}<strong>선택한 동 · 세대에 기기가 없습니다</strong></div>`;
   } else {
-    el.innerHTML = sorted().map(cardHtml).join('');
+    el.innerHTML = grouped(list).map((g) => {
+      const nUnits = g.units.filter((u) => u.unit !== 'common').length;
+      return `<section class="bldg" aria-label="${esc(g.bldg)}동">
+        <div class="panel bldg-head"><div class="logo">${icon('home', 22, 2)}</div><h2>${esc(g.bldg)}동</h2><span class="cap">세대 ${nUnits}곳 · 기기 ${g.units.reduce((n, u) => n + u.devices.length, 0)}대</span></div>
+        ${g.units.map((u) => `<div class="unit-group">
+          <div class="unit-title">${u.unit === 'common' ? '공용 <small>같은 동 세대가 함께 사용</small>' : `${esc(u.unit)}호`}</div>
+          <div class="grid">${u.devices.map(cardHtml).join('')}</div></div>`).join('')}
+      </section>`;
+    }).join('');
   }
   renderStats();
 }
 
 function renderCard(d) {
-  if (holdKey === d.key) return; // 슬라이더 조작 중
+  if (holdKey === d.key) return; // 슬라이더 · 층 입력 조작 중
+  if (!visible(d)) { renderStats(); return; } // 선택한 동 · 세대 밖의 기기
   const old = [...document.querySelectorAll('.card')].find((c) => c.dataset.key === d.key);
   if (!old) { renderDevices(); return; }
   const tmp = document.createElement('div');
@@ -394,11 +485,32 @@ document.getElementById('devices').addEventListener('click', async (ev) => {
   }
   if (act === 'conn') await post(pathOf(d) + '/connection', { connected: !d.connected });
   if (act === 'arrive') await post(pathOf(d) + '/arrive');
+  if (act === 'hall') {
+    const floor = Number(hallFloor.get(d.key) ?? 1);
+    holdKey = null;
+    await post(pathOf(d) + '/call', { floor });
+  }
 });
+
+// 승강장 호출 층 입력: 입력하는 동안은 카드를 다시 그리지 않는다
+document.getElementById('devices').addEventListener('focusin', (ev) => {
+  if (ev.target.matches('input[data-hall]')) holdKey = ev.target.closest('.card').dataset.key;
+});
+document.getElementById('devices').addEventListener('focusout', (ev) => {
+  if (!ev.target.matches('input[data-hall]')) return;
+  const key = ev.target.closest('.card')?.dataset.key;
+  // 호출 버튼 클릭이 먼저 처리되도록 조금 뒤에 풀기
+  setTimeout(() => { if (holdKey === key) { holdKey = null; const d = devices.get(key); if (d) renderCard(d); } }, 300);
+});
+
+// 동 · 세대 선택
+document.getElementById('f-bldg').addEventListener('change', (ev) => { filter.bldg = ev.target.value; filter.unit = ''; renderDevices(); });
+document.getElementById('f-unit').addEventListener('change', (ev) => { filter.unit = ev.target.value; renderDevices(); });
 
 // 슬라이더: 끄는 동안은 글자만 바꾸고, 손을 떼면(change) 발행
 document.getElementById('devices').addEventListener('input', (ev) => {
   const r = ev.target;
+  if (r.matches('input[data-hall]')) { hallFloor.set(r.closest('.card').dataset.key, r.value); return; }
   if (r.type !== 'range') return;
   holdKey = r.closest('.card').dataset.key;
   r.style.setProperty('--v', ((r.value - r.min) / (r.max - r.min)) * 100 + '%');
@@ -429,7 +541,13 @@ async function init() {
 
   const es = new EventSource(API + '/stream');
   es.addEventListener('mqtt', (e) => setMqtt(JSON.parse(e.data).connected));
-  es.addEventListener('device', (e) => { const d = JSON.parse(e.data); devices.set(d.key, d); renderCard(d); });
+  es.addEventListener('device', (e) => {
+    const d = JSON.parse(e.data);
+    const isNew = !devices.has(d.key);
+    devices.set(d.key, d);
+    if (isNew) renderDevices(); // 새 기기 → 동 · 세대 선택 목록도 다시
+    else renderCard(d);
+  });
   es.addEventListener('removed', (e) => { devices.delete(JSON.parse(e.data).key); renderDevices(); });
   es.addEventListener('log', (e) => {
     logs.unshift(JSON.parse(e.data));

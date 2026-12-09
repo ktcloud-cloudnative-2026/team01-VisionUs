@@ -192,3 +192,14 @@ a.card:hover { box-shadow: 0 6px 16px rgba(47, 52, 69, .08); }
 .events li:first-child { border-top: 0; }
 .events time { color: var(--muted); min-width: 64px; font-variant-numeric: tabular-nums; }
 .events .cmd { color: var(--muted); margin-left: auto; }
+
+/* ---------- 세대(동·호수) · 공용 엘리베이터 ---------- */
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.req { color: var(--bad); font-weight: 700; }
+.input-unit { position: relative; }
+.input-unit input { padding-right: 34px; }
+.input-unit span { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 14px; pointer-events: none; }
+.elev-usage { margin-top: 12px; }
+.elev-usage .seg { grid-template-columns: 1fr 1fr; }
+.elev-usage .hint { margin-top: 8px; font-size: 12px; }
+.card .queue { font-size: 11px; color: var(--muted); margin-top: 6px; }
