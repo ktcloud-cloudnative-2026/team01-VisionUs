@@ -83,6 +83,30 @@
 | 조치 | ① 메모리 limit 올리는 PR (`deploy/base/<서비스>/deployment.yaml`) ② `--previous` 로그의 마지막 에러로 원인 수정 ③ 앱이 멈췄는지 로그 확인 |
 | 되돌리기 | 직전 태그로 되돌리기 PR |
 
+### HomeIotPodRestartOnce — 5분 안에 1번 이상 재시작 (주의 · `severity=warning`)
+
+| 항목 | 내용 |
+|---|---|
+| 뜻 | 컨테이너가 한 번 죽었다 다시 뜸. 사용자는 거의 못 느꼈을 수 있지만 원인이 남아 있으면 반복됨. 3회 이상이면 `HomeIotPodRestart` 가 같이 울림 |
+| 쿼리 | `sum by (pod) (increase(kube_pod_container_status_restarts_total{namespace="home-iot"}[5m])) > 0` (대기 없음, 1분마다 평가) |
+| 확인할 명령 | `kubectl -n home-iot get pods` 의 RESTARTS · `kubectl -n home-iot logs <파드> --previous --tail=50` · `describe pod` 의 `Last State` (`Completed` = 스스로 정상 종료, `Error` · `OOMKilled` = 비정상 종료) |
+| 흔한 원인 | ① 메모리 limit 초과 ② 일시적 에러로 종료 ③ 사람이 재시작시킴 (테스트 · 설정 반영) |
+| 조치 | ① · ② `--previous` 로그의 마지막 에러 확인. 같은 파드에서 반복되면 위 `HomeIotPodRestart` 항목대로 대응 ③ 작업 시각과 겹치면 Running 확인 후 종료 |
+| 알아 둘 점 | **서버 전체 재부팅 때는 울리지 않음** (12/9 dev 확인: 파드 재시작 0 → 1 이었지만, Prometheus도 같이 재시작해서 최근 5분 안에 재부팅 전 값이 없음). 재부팅 뒤에는 `kubectl -n home-iot get pods` 로 직접 확인 |
+| 되돌리기 | 배포 직후라면 직전 태그로 되돌리기 PR |
+
+### HomeIotGatewayErrorSpike — 입구 5xx 1% 초과, 최근 2분 (주의 · `severity=warning`)
+
+| 항목 | 내용 |
+|---|---|
+| 뜻 | 사용자가 받은 응답 중 서버 에러(500번대)가 최근 2분 동안 1% 넘음. 파드가 죽었거나 준비가 안 된 동안 Envoy가 직접 돌려준 503은 서비스 지표(`HomeIotHighErrorRate`)에 안 잡혀서 입구에서 봄 |
+| 쿼리 | `sum(rate(envoy_http_downstream_rq_xx{envoy_http_conn_manager_prefix!~"admin\|eg-.*", envoy_response_code_class="5"}[2m])) / sum(rate(envoy_http_downstream_rq_xx{envoy_http_conn_manager_prefix!~"admin\|eg-.*"}[2m])) > 0.01` (대기 없음, 1분마다 평가). Envoy 관리용(`admin`) · Envoy Gateway 내부용(`eg-stats-http` · `eg-ready-http`)만 빼고 모든 입구를 봄 → 리스너(지금 `http-10080`)가 바뀌거나 HTTPS가 추가돼도 그대로 동작 |
+| 왜 `[2m]` · 대기 없음 | Envoy 지표는 30초마다 수집, 경보는 1분마다 검사. `[1m]` 이면 3초짜리 장애가 기준을 넘는 시간이 약 30초뿐이라 검사가 반반 확률로 놓침 (12/9 dev 시험: 503 10건 → 경보 안 옴). `[2m]` 이면 약 90초 유지돼 반드시 한 번 걸림 (같은 시험: 503 11건 → 1분 안에 경보). 대기(Pending)를 두면 조건이 그 시간만큼 계속돼야 해서 몇 초짜리 장애는 놓치기 쉬움 |
+| 확인할 명령 | Grafana `Home IoT 개요` 의 입구 5xx · 서비스별 에러율 · 경로별 5xx 비교 → `kubectl -n home-iot get pods` |
+| 흔한 원인 | ① 서비스는 0인데 입구만 높음 → 파드 재시작 · 준비 안 됨 (위 재시작 · NotReady 항목) ② 서비스도 높음 → 그 서비스 문제 (`HomeIotHighErrorRate` 항목) |
+| 조치 | 원인별로 위 항목 따름. dev · prod 모두 요청이 적어서 5xx **한 건에도** 울릴 수 있음 → 한 번 울리고 바로 해결되면 로그만 확인 |
+| 되돌리기 | 배포 직후라면 직전 태그로 되돌리기 PR |
+
 ### HomeIotControlFailure — 기기 제어 실패율 10% 초과 (5분)
 
 | 항목 | 내용 |
