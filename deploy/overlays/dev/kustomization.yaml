@@ -17,7 +17,7 @@ images:
 - name: ghcr.io/ktcloud-cloudnative-2026/team01-visionus/auth
   newTag: sha-c718f53
 - name: ghcr.io/ktcloud-cloudnative-2026/team01-visionus/control
-  newTag: sha-d87fb12
+  newTag: sha-ebf52ff
 - name: ghcr.io/ktcloud-cloudnative-2026/team01-visionus/device
   newTag: sha-c718f53
 - name: ghcr.io/ktcloud-cloudnative-2026/team01-visionus/sample
