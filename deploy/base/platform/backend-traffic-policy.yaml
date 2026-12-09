@@ -1,0 +1,16 @@
+# 엔보이 → 백엔드 연결의 유휴 시간
+# 앱(service.js)은 keepAliveTimeout 75초. 엔보이가 항상 먼저 닫도록 60초로 둔다.
+# (앱이 먼저 닫으면 닫힌 연결에 요청이 실려 503 UC가 난다)
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: upstream-idle-timeout
+  namespace: home-iot
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: home-iot
+  timeout:
+    http:
+      connectionIdleTimeout: 60s
