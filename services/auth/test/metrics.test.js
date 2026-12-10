@@ -33,6 +33,22 @@ const failCount = async () => {
 
 test.after(() => server.close());
 
+// 이 테스트는 로그인 요청 전에 돌아야 하므로 파일 맨 앞에 둔다 (#194)
+test('시작하자마자 결과별 줄이 0으로 있다 (재시작 직후 첫 공격도 경보가 세도록)', async () => {
+  if (!server.listening) await new Promise((r) => server.once('listening', r));
+  const text = await (await fetch(`${base()}/metrics`)).text();
+  const expected = [
+    ['homeiot_auth_logins_total', ['success', 'fail', 'locked']],
+    ['homeiot_auth_refresh_total', ['ok', 'invalid', 'expired']],
+  ];
+  for (const [name, results] of expected) {
+    for (const result of results) {
+      const re = new RegExp(`^${name}\\{[^}]*result="${result}"[^}]*\\} 0$`, 'm');
+      assert.match(text, re, `${name}{result="${result}"} 0 이 없음`);
+    }
+  }
+});
+
 test('로그인 실패 후 homeiot_auth_logins_total{result="fail"} 이 1 오른다', async () => {
   if (!server.listening) await new Promise((r) => server.once('listening', r));
   const before = await failCount();

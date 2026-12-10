@@ -36,6 +36,11 @@ const loginCounter = new svc.promClient.Counter({
 const refreshCounter = new svc.promClient.Counter({
   name: 'homeiot_auth_refresh_total', help: 'Refresh 토큰 재발급 결과', labelNames: ['result'], registers: [svc.registry],
 });
+// 시작할 때 결과별 줄을 0으로 미리 만든다 (#194)
+// → 줄이 첫 실패 때 처음 생기면 Prometheus increase() 가 그 첫 증가분을 0으로 계산해서, 재시작 직후 공격을 경보가 놓친다
+// (Refresh race · reused 는 재사용 감지 기능을 만들 때 여기에 추가)
+for (const result of ['success', 'fail', 'locked']) loginCounter.inc({ result }, 0);
+for (const result of ['ok', 'invalid', 'expired']) refreshCounter.inc({ result }, 0);
 
 const privateKey = envSecret('JWT_PRIVATE_KEY');
 const publicKey = crypto.createPublicKey(privateKey); // 개인키에서 공개키를 꺼냄 (JWKS 제공 · Refresh 토큰 확인용)
