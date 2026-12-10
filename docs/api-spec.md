@@ -58,6 +58,7 @@ Content-Type: application/json
 | 404      | DEVICE_NOT_FOUND                  | 존재하지 않는 기기 또는 리소스        |
 | 409      | DEVICE_OFFLINE / EMAIL_DUPLICATED | 기기 오프라인 상태 또는 중복 데이터   |
 | 422      | UNSUPPORTED_COMMAND               | 해당 기기에서 지원하지 않는 제어 명령 |
+| 429      | TOO_MANY_REQUESTS                 | 로그인 시도 횟수 초과 (같은 이메일 15분 10회 → 15분 잠금) |
 | 500      | INTERNAL_ERROR                    | 서버 내부 오류                        |
 | 504      | DEVICE_TIMEOUT                    | 기기로부터 MQTT 응답 없음             |
 
@@ -145,6 +146,18 @@ Response 200
     "accessToken": "<JWT>",
     "refreshToken": "<JWT>",
     "expiresIn": 3600
+  }
+}
+```
+
+Response 429 — 같은 이메일로 15분 안에 10번 시도하면 15분 잠금 (성공하면 횟수 초기화, 없는 이메일도 똑같이 잠김). 헤더 `Retry-After`: 풀릴 때까지 남은 초
+
+```json
+{
+  "success": false,
+  "error": {
+    "code": "TOO_MANY_REQUESTS",
+    "message": "로그인에 여러 번 실패해 15분 동안 로그인할 수 없습니다. 잠시 후 다시 시도하세요."
   }
 }
 ```
