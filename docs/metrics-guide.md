@@ -123,7 +123,7 @@ ssh -N t1-grafana        # 내 PC PowerShell, 창을 열어 둔 채로
 
 ### 2-5. 보안 (Home IoT 보안 대시보드)
 
-auth 보안 지표를 보는 별도 대시보드입니다 (`deploy/monitoring/dashboards/home-iot-security.json`, 지금은 dev만). 패널마다 짝이 되는 보안 경보가 있고, 그래프와 경보가 **같은 5분 구간**이라 그래프 값이 기준을 넘으면 경보가 울립니다.
+auth 보안 지표를 보는 별도 대시보드입니다 (`deploy/monitoring/dashboards/home-iot-security.json`, 지금은 dev만). 패널마다 짝이 되는 보안 경보가 있고, 그래프와 경보가 **같은 5분 구간**이라 그래프 값이 기준을 넘으면 경보가 울립니다 (로그인은 `fail` · `locked` 두 줄을 더한 값).
 
 | 패널 | 쿼리 | 보는 것 | 짝 경보 |
 |------|------|---------|---------|
