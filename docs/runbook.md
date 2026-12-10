@@ -168,6 +168,21 @@ auth는 시작할 때 결과별 지표 줄(`success` · `fail` · `locked`, `ok`
 | 알아 둘 점 | auth의 **Refresh 재사용 감지 기능(아직 미구현)** 이 `result="reused"` 를 만들어야 동작. 그 전에는 데이터가 없어 항상 Normal (No data → Normal). **그 기능에서 값 이름이 바뀌면 이 쿼리도 같이 바꿀 것** |
 | 조치 | 재사용 감지 기능 배포 후 정함 (토큰 처리 방식이 그 설계에 따라 정해짐) |
 
+## CI 서버 (t1-ci)
+
+경보가 아니라 **Jenkins 빌드 실패**로 알게 되는 장애입니다. 명령은 `ssh t1-ci` 에서 실행합니다.
+
+### t1-ci 디스크 가득 참 — 빌드가 `No space left on device` 로 실패
+
+| 항목 | 내용 |
+|---|---|
+| 알아채는 법 | 여러 서비스 빌드가 한꺼번에 ❌, 콘솔 끝에 `java.io.IOException: No space left on device` · 디스코드 🧹❌ (docker-cleanup 실패 또는 디스크 80% 이상) |
+| 확인할 명령 | `df -h /` (Use% · Avail) · `docker system df` (이미지 · 빌드 캐시 · 볼륨 크기) · `docker ps` (지금 도는 빌드가 있는지) |
+| 조치 (안전한 것부터) | ① `docker builder prune -f` (빌드 캐시. 다음 빌드가 조금 느려질 뿐) ② `docker image prune -a -f --filter "until=24h"` (하루 지났고 안 쓰는 이미지. 모두 GHCR에 있음. 돌고 있는 trivy-server 이미지는 안 지워짐) ③ `df -h /` 로 확인. 정리 전에 팀 채널에 한 줄 알림 |
+| 다시 빌드 | 실패한 서비스만 Jenkins에서 **지금 빌드** (변경이 없으면 저절로 다시 돌지 않음). 배포된 태그가 **최신 커밋을 담았는지**도 확인 (12/10: 디스크로 실패한 사이 머지된 auth 수정이 빠져 있었음 → auth만 다시 빌드) |
+| 원인 사례 | 12/9~10 94% → 100%: Jenkins 작업마다 Trivy 사전을 따로 둬서 7벌(약 13GB) + 이미지 · 빌드 캐시가 쌓이고 정리 담당이 없었음 |
+| 예방 (적용됨) | [Trivy 서버 모드](../ci/trivy-server/README.md) (사전 한 벌) · [docker-cleanup](../ci/cleanup/README.md) (평일 점심 자동 정리, 80% 넘으면 알림) |
+
 ---
 
 ## 사례
