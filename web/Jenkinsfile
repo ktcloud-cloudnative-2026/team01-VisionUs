@@ -59,7 +59,7 @@ pipeline {
     stage('web 스캔') {
       when { anyOf { changeset 'web/**'; triggeredBy 'UserIdCause' } }
       steps {
-        sh 'trivy image --cache-dir "$JENKINS_HOME/.trivy-$JOB_NAME" --exit-code 1 --severity CRITICAL --ignore-unfixed "$WEB_IMAGE:$TAG"'
+        sh 'trivy image --server http://127.0.0.1:4954 --cache-dir "$JENKINS_HOME/.trivy-$JOB_NAME" --exit-code 1 --severity CRITICAL --ignore-unfixed "$WEB_IMAGE:$TAG"'
         script { env.WEB_BUILT = 'true' }
       }
     }
@@ -79,7 +79,7 @@ pipeline {
     stage('web-nginx 스캔') {
       when { anyOf { changeset 'nginx/**'; triggeredBy 'UserIdCause' } }
       steps {
-        sh 'trivy image --cache-dir "$JENKINS_HOME/.trivy-$JOB_NAME" --exit-code 1 --severity CRITICAL --ignore-unfixed "$NGINX_IMAGE:$TAG"'
+        sh 'trivy image --server http://127.0.0.1:4954 --cache-dir "$JENKINS_HOME/.trivy-$JOB_NAME" --exit-code 1 --severity CRITICAL --ignore-unfixed "$NGINX_IMAGE:$TAG"'
         script { env.NGINX_BUILT = 'true' }
       }
     }

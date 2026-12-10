@@ -48,7 +48,7 @@ pipeline {
     stage('스캔') {
       when { anyOf { changeset 'services/sample/**'; triggeredBy 'UserIdCause' } }
       steps {
-        sh 'trivy image --cache-dir "$JENKINS_HOME/.trivy-$JOB_NAME" --exit-code 1 --severity CRITICAL --ignore-unfixed "$IMAGE:$TAG"'
+        sh 'trivy image --server http://127.0.0.1:4954 --cache-dir "$JENKINS_HOME/.trivy-$JOB_NAME" --exit-code 1 --severity CRITICAL --ignore-unfixed "$IMAGE:$TAG"'
       }
     }
     stage('올리기') {
