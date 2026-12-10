@@ -1,0 +1,19 @@
+# Trivy 서버 (t1-ci, Jenkins와 같은 서버)
+# 취약점 사전(DB)을 이 컨테이너 하나만 갖고 스스로 갱신한다.
+# Jenkins 빌드의 trivy는 --server 로 여기에 물어보기만 한다 (사전을 따로 받지 않음).
+# 실행: docker compose -f ci/trivy-server/compose.yaml up -d   (여러 번 실행해도 결과 같음)
+services:
+  trivy-server:
+    image: aquasec/trivy:0.76.2      # t1-ci의 trivy(클라이언트)와 같은 버전으로 맞춘다
+    container_name: trivy-server
+    command: ["server", "--listen", "0.0.0.0:4954"]
+    ports:
+      - "127.0.0.1:4954:4954"        # t1-ci 안에서만 접속 (밖에서는 못 들어옴)
+    volumes:
+      - trivy-cache:/root/.cache/trivy
+    mem_limit: 1500m                 # 넘으면 이 컨테이너만 제한됨 → Jenkins 메모리 보호 (실제 사용 약 50MB, 나머지는 사전 파일 캐시)
+    restart: unless-stopped          # 죽거나 서버가 재부팅되면 다시 켜짐
+
+volumes:
+  trivy-cache:
+    name: trivy-cache

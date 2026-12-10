@@ -20,7 +20,7 @@
 | 시작 조건 | 이번 커밋에서 `services/<서비스>/` (화면은 `web/` · `nginx/`)가 바뀌었는지 확인. 안 바뀌었으면 건너뜀 (문서 · 배포 설정 · 배포 PR 커밋도 여기서 걸러짐). Jenkins에서 **지금 빌드**를 누르면 변경이 없어도 빌드 | - |
 | 테스트 | `npm ci && npm test` (node 컨테이너 안에서) | 중단 · 디스코드 실패 알림 |
 | 빌드 | 멀티스테이지 Dockerfile로 이미지 만들기 (연습용 sample만 한 단계, [이미지 크기 비교](image-size.md)) | 중단 · 실패 알림 |
-| 스캔 | Trivy로 CRITICAL 취약점 검사 (고칠 수 있는 것만) | 중단 · 실패 알림 |
+| 스캔 | Trivy로 CRITICAL 취약점 검사 (고칠 수 있는 것만). 사전은 t1-ci의 [Trivy 서버](../ci/trivy-server/README.md)에 물어봄 | 중단 · 실패 알림 |
 | 올리기 | GHCR에 `sha-<커밋 7자리>` · `latest` 태그로 올림 | 중단 · 실패 알림 |
 | 배포 PR | `deploy/overlays/dev` 의 `newTag` 한 줄을 바꾼 `deploy(dev): <서비스> <태그>` PR을 만들고 **자동 머지** | 자동 머지가 안 되면 PR 링크를 디스코드로 → 직접 머지 |
 | dev 반영 | Argo CD(`home-iot-dev`)가 약 3분마다 Git을 보고 파드를 새 이미지로 교체 (롤링 업데이트) | [런북](runbook.md) |
