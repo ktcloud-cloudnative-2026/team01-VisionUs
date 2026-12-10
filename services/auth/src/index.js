@@ -22,7 +22,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const {
   createService, createPool, requireUser, express, env, envInt, envSecret,
-  Errors, ok, wrap, tx,
+  Errors, AppError, ok, wrap, tx,
 } = require('@homeiot/common');
 
 const svc = createService('auth-service');
@@ -51,6 +51,38 @@ const jwk = { ...publicKey.export({ format: 'jwk' }), kid: KID, alg: 'RS256', us
 // 계정이 없을 때 비교할 가짜 해시. 시작할 때 한 번만 만들고, 실제 비밀번호 해시와 같은 강도(10)로 맞춘다
 // → 없는 계정도 bcrypt 비교 시간이 똑같이 걸려서, 응답 시간으로 가입 여부를 알 수 없다 (#173)
 const DUMMY_HASH = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), 10);
+
+// 로그인 시도 제한 (#177): 같은 이메일로 15분 안에 10번 시도(성공하면 초기화)하면 15분 잠금
+// 파드 메모리에만 저장 → 파드마다 따로 세고, 재시작하면 초기화된다 (이슈의 "한계" 참고)
+const LOCK_MAX_TRIES = 10;
+const LOCK_MS = 15 * 60 * 1000;
+const LOCK_MAX_KEYS = 10000; // 메모리 보호: 기억하는 이메일 수 상한
+const attempts = new Map(); // 이메일 → { tries, first, lockedUntil }
+
+function recordAttempt(key, now) {
+  let a = attempts.get(key);
+  if (!a || now - a.first > LOCK_MS) { // 처음이거나 15분 지난 기록이면 새로 센다
+    if (!a && attempts.size >= LOCK_MAX_KEYS) {
+      // 지난 기록부터 정리하고, 그래도 차 있으면 가장 오래된 것 하나를 지운다
+      for (const [k, v] of attempts) if (v.lockedUntil < now && now - v.first > LOCK_MS) attempts.delete(k);
+      if (attempts.size >= LOCK_MAX_KEYS) attempts.delete(attempts.keys().next().value);
+    }
+    a = { tries: 0, first: now, lockedUntil: 0 };
+    attempts.set(key, a);
+  }
+  a.tries += 1;
+  if (a.tries >= LOCK_MAX_TRIES) a.lockedUntil = now + LOCK_MS;
+  return a;
+}
+
+// 서버 쪽 에러(DB 장애 등)로 비밀번호 판정을 못 한 시도는 되돌린다
+// → 장애 뒤에 정상 사용자가 잠기거나, 부하 테스트에서 잠금 때문에 결과가 나빠지지 않게
+// (그사이 다른 요청이 성공해서 기록이 지워졌거나 새로 시작됐으면 건드리지 않음)
+function undoAttempt(key, a) {
+  if (attempts.get(key) !== a || a.tries <= 0) return;
+  a.tries -= 1;
+  if (a.tries < LOCK_MAX_TRIES) a.lockedUntil = 0;
+}
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -142,15 +174,40 @@ r.post('/auth/signup', wrap(async (req, res) => {
 r.post('/auth/login', wrap(async (req, res) => {
   const { email, password } = req.body ?? {};
   if (typeof email !== 'string' || typeof password !== 'string') throw Errors.invalid('이메일과 비밀번호를 입력하세요.');
-  const { rows } = await pool.query(`${USER_SELECT} WHERE u.email = $1`, [email.toLowerCase()]);
-  const user = rows[0];
-  // 계정 존재 여부를 드러내지 않도록 같은 메시지 · 같은 시간으로 응답
-  // (계정이 없어도 가짜 해시와 비교해서 bcrypt 시간을 맞춤. 가짜 해시는 어떤 비밀번호와도 맞지 않음)
-  const passwordOk = await bcrypt.compare(password, user ? user.password_hash : DUMMY_HASH);
+  if (email.length > 255) throw Errors.invalid('이메일 형식이 올바르지 않습니다.'); // 가입과 같은 규칙. 긴 이메일로 메모리 채우기 방지
+
+  // 잠겨 있으면 DB · 비밀번호 확인 없이 바로 429 (있는 계정 · 없는 계정 같은 응답, 잠금 중 시도는 횟수에 안 더함)
+  const key = email.trim().toLowerCase();
+  const now = Date.now();
+  const lock = attempts.get(key);
+  if (lock && lock.lockedUntil > now) {
+    loginCounter.inc({ result: 'locked' });
+    res.set('Retry-After', String(Math.ceil((lock.lockedUntil - now) / 1000)));
+    throw new AppError(429, 'TOO_MANY_REQUESTS', '로그인에 여러 번 실패해 15분 동안 로그인할 수 없습니다. 잠시 후 다시 시도하세요.');
+  }
+  // 시도하자마자 센다 → DB · bcrypt 를 기다리는 사이에 동시에 몰아 보내도 11번째부터 막힌다
+  // (없는 계정도 똑같이 센다: 잠금 여부로 가입 여부가 드러나지 않게)
+  const attempt = recordAttempt(key, now);
+
+  let user;
+  let passwordOk;
+  try {
+    // 여기까지(DB 조회 · 비밀번호 판정)에서 난 에러만 되돌린다.
+    // 비밀번호가 맞은 뒤(토큰 저장 등)의 에러는 되돌리지 않음: 그 500 자체가 "정답"이라는 신호라서
+    const { rows } = await pool.query(`${USER_SELECT} WHERE u.email = $1`, [email.toLowerCase()]);
+    user = rows[0];
+    // 계정 존재 여부를 드러내지 않도록 같은 메시지 · 같은 시간으로 응답
+    // (계정이 없어도 가짜 해시와 비교해서 bcrypt 시간을 맞춤. 가짜 해시는 어떤 비밀번호와도 맞지 않음)
+    passwordOk = await bcrypt.compare(password, user ? user.password_hash : DUMMY_HASH);
+  } catch (e) {
+    undoAttempt(key, attempt);
+    throw e;
+  }
   if (!user || !passwordOk) {
     loginCounter.inc({ result: 'fail' });
     throw Errors.unauthorized('이메일 또는 비밀번호를 확인하세요.');
   }
+  attempts.delete(key); // 성공하면 시도 횟수 초기화
   const tokens = signTokens(user);
   await saveRefresh(pool, user.user_id, tokens.refreshToken);
   loginCounter.inc({ result: 'success' });

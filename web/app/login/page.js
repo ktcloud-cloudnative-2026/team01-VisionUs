@@ -32,8 +32,11 @@ export default function LoginPage() {
       const data = await api('/auth/login', { method: 'POST', body: form, auth: false });
       tokens.save(data);
       router.replace('/devices');
-    } catch {
-      setFormError('이메일 또는 비밀번호를 확인하세요');
+    } catch (e) {
+      // 429: 같은 이메일로 여러 번 실패해서 auth가 15분 잠금 (#177)
+      setFormError(e.status === 429
+        ? '로그인에 여러 번 실패해 15분 동안 로그인할 수 없습니다. 잠시 후 다시 시도하세요'
+        : '이메일 또는 비밀번호를 확인하세요');
     } finally {
       setBusy(false);
     }

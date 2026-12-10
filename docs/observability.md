@@ -23,7 +23,7 @@
 
 | 서비스 | 지표 | 왜 |
 |--------|------|----|
-| Auth Service | `homeiot_auth_logins_total{result=success\|fail}`, `homeiot_auth_refresh_total{result=ok\|invalid\|expired\|race\|reused}` | 로그인 실패 급증(오류·무차별 대입), Refresh 토큰 이상(재사용) 확인 |
+| Auth Service | `homeiot_auth_logins_total{result=success\|fail\|locked}`, `homeiot_auth_refresh_total{result=ok\|invalid\|expired\|race\|reused}` | 로그인 실패 급증(오류·무차별 대입), Refresh 토큰 이상(재사용) 확인 |
 | Gateway | `gateway_jwt_rejected_total{reason}` | 토큰 만료·위조로 거부되는 요청 파악 |
 | Device Service | `device_control_total{device,result}` | 기기별(조명·에어컨·난방기기·공기청정기·커튼·엘리베이터 호출) 제어 성공/실패 |
 | Device Service | `device_control_latency_seconds` (명령 발행 → 상태 수신) | 사용자가 체감하는 제어 반응 시간 |
@@ -54,7 +54,7 @@
 | Deployment에 준비된 파드가 10분 넘게 부족 (파드가 아예 만들어지지 않는 경우 포함, 예: Kyverno 거부) | 관측 영역 담당 | [incident-web-nginx-boot.md](incident-web-nginx-boot.md) · HomeIotPodNotCreated |
 | (주의) Pod 재시작 5분 내 1회 이상 (짧은 장애. 3회 이상은 HomeIotPodRestart) | 관측 영역 담당 | [runbook.md](runbook.md) · HomeIotPodRestartOnce |
 | (주의) 입구(게이트웨이) 5xx가 최근 2분 동안 1% 넘음 (파드가 죽은 동안의 503은 서비스 지표에 안 잡혀서 입구 기준) | 관측 영역 담당 | [runbook.md](runbook.md) · HomeIotGatewayErrorSpike |
-| (보안) 로그인 실패 5분 20회 이상 — 무차별 대입 의심. dev만, 임시값 | Auth Service 담당 (알림은 `#모니터링-알림` 공통) | [runbook.md](runbook.md) · HomeIotLoginFailSpike |
+| (보안) 로그인 실패·잠김 5분 20회 이상 — 무차별 대입 의심 (잠금 중 거절된 시도도 셈). dev만, 임시값 | Auth Service 담당 (알림은 `#모니터링-알림` 공통) | [runbook.md](runbook.md) · HomeIotLoginFailSpike |
 | (보안) JWT 거부 5분 10건 이상 — 토큰 없음 · 만료 · 위조 토큰 반복. dev만, 임시값 | Auth Service 담당 (알림은 `#모니터링-알림` 공통) | [runbook.md](runbook.md) · HomeIotTokenDenySpike |
 | (보안) Refresh 재사용 감지 5분 1건 이상 — 토큰 탈취 의심. dev만, Refresh 재사용 감지 기능 배포 전에는 데이터 없음 | Auth Service 담당 (알림은 `#모니터링-알림` 공통) | [runbook.md](runbook.md) · HomeIotRefreshReuse |
 
