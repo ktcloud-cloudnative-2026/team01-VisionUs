@@ -24,7 +24,7 @@ flowchart TB
   subgraph ops["t1-ci 운영 (CI를 받쳐 줌)"]
     direction LR
     tv[(Trivy 서버<br/>취약점 사전 한 벌<br/>스스로 갱신)]
-    cl[docker-cleanup<br/>평일 점심 자동 실행<br/>이미지 72시간 · 캐시 5GiB<br/>디스크 80% 넘으면 알림]
+    cl[docker-cleanup<br/>평일 점심 자동 실행<br/>이미지 72시간 · 캐시 약 5GB<br/>디스크 80% 넘으면 알림]
   end
   pok --> m
   p --> pr
