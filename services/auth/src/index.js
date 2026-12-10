@@ -48,6 +48,10 @@ const KID = env('JWT_KID', 'homeiot-1');
 
 const jwk = { ...publicKey.export({ format: 'jwk' }), kid: KID, alg: 'RS256', use: 'sig' };
 
+// 계정이 없을 때 비교할 가짜 해시. 시작할 때 한 번만 만들고, 실제 비밀번호 해시와 같은 강도(10)로 맞춘다
+// → 없는 계정도 bcrypt 비교 시간이 똑같이 걸려서, 응답 시간으로 가입 여부를 알 수 없다 (#173)
+const DUMMY_HASH = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), 10);
+
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
@@ -140,8 +144,10 @@ r.post('/auth/login', wrap(async (req, res) => {
   if (typeof email !== 'string' || typeof password !== 'string') throw Errors.invalid('이메일과 비밀번호를 입력하세요.');
   const { rows } = await pool.query(`${USER_SELECT} WHERE u.email = $1`, [email.toLowerCase()]);
   const user = rows[0];
-  // 계정 존재 여부를 드러내지 않도록 같은 메시지로 응답
-  if (!user || !(await bcrypt.compare(password, user.password_hash))) {
+  // 계정 존재 여부를 드러내지 않도록 같은 메시지 · 같은 시간으로 응답
+  // (계정이 없어도 가짜 해시와 비교해서 bcrypt 시간을 맞춤. 가짜 해시는 어떤 비밀번호와도 맞지 않음)
+  const passwordOk = await bcrypt.compare(password, user ? user.password_hash : DUMMY_HASH);
+  if (!user || !passwordOk) {
     loginCounter.inc({ result: 'fail' });
     throw Errors.unauthorized('이메일 또는 비밀번호를 확인하세요.');
   }
