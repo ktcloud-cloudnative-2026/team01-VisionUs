@@ -1,0 +1,54 @@
+// t1-ci(Jenkins 서버) Docker 정기 청소
+// Jenkins 작업 이름: docker-cleanup / Script Path: ci/cleanup/Jenkinsfile
+// 빌드마다 이미지와 빌드 캐시가 쌓여 디스크가 찬다 (12/9~10 94% → 100%). 평일 점심에 정리한다.
+// 이미지는 모두 GHCR에 있어서 t1-ci에서 지워도 된다. 빌드 캐시는 빌드를 빠르게 하므로 5GB까지 남긴다.
+def notifyDiscord(String msg) {
+  withCredentials([string(credentialsId: 'discord-webhook', variable: 'DISCORD_HOOK')]) {
+    writeFile file: 'discord.json', text: groovy.json.JsonOutput.toJson([content: msg]), encoding: 'UTF-8'
+    sh 'curl -fsS -H "Content-Type: application/json" -d @discord.json "$DISCORD_HOOK" || echo "디스코드 알림 실패 (청소 결과에는 영향 없음)"'
+  }
+}
+
+pipeline {
+  agent any
+  options { disableConcurrentBuilds() }
+  triggers { cron('TZ=Asia/Seoul\nH 13 * * 1-5') }   // 평일 점심 1시대 (빌드가 거의 없음. t1-ci는 밤에 꺼져서 새벽 예약은 안 돎)
+
+  environment {
+    IMAGE_MAX_AGE   = '72h'   // 이보다 오래됐고 안 쓰는 이미지 지움 (되돌릴 때 쓸 최근 이미지는 남김)
+    BUILD_CACHE_MAX = '5gb'   // 빌드 캐시는 이 크기까지만 남김 (최근에 쓴 것부터 남음)
+    DISK_WARN_PCT   = '80'    // 청소 후에도 이 이상이면 실패로 표시 → 디스코드 알림
+  }
+
+  stages {
+    stage('정리 전') {
+      steps { sh 'df -h / && docker system df' }
+    }
+    stage('이미지 정리') {
+      // 돌고 있는 컨테이너(trivy-server 등)가 쓰는 이미지는 지우지 않는다
+      steps { sh 'docker image prune -a -f --filter "until=$IMAGE_MAX_AGE"' }
+    }
+    stage('빌드 캐시 정리') {
+      steps { sh 'docker builder prune -f --max-used-space "$BUILD_CACHE_MAX"' }
+    }
+    stage('정리 후 · 디스크 검사') {
+      steps {
+        sh '''
+          df -h / && docker system df
+          USE=$(df --output=pcent / | tail -1 | tr -dc 0-9)
+          echo "디스크 사용률 ${USE}% (기준 ${DISK_WARN_PCT}%)"
+          if [ "$USE" -ge "$DISK_WARN_PCT" ]; then
+            echo "청소 후에도 디스크가 ${DISK_WARN_PCT}% 이상"
+            exit 1
+          fi
+        '''
+      }
+    }
+  }
+
+  post {
+    failure {
+      script { notifyDiscord("🧹❌ t1-ci Docker 청소 실패 또는 청소 후에도 디스크 ${env.DISK_WARN_PCT}% 이상 → ${env.BUILD_URL}console") }
+    }
+  }
+}
