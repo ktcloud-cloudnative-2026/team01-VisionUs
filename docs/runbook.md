@@ -2,9 +2,10 @@
 
 [← README](../README.md) · [관측 설계](observability.md) · [모니터링 가이드](monitoring-guide.md) · [로그 사례](log-case.md)
 
-장애가 났을 때 처음 보는 팀원도 그대로 따라 할 수 있게 씁니다. 경보 6개가 디스코드로 오면 아래에서 **경보 이름**을 찾아 순서대로 확인합니다.
+장애가 났을 때 처음 보는 팀원도 그대로 따라 할 수 있게 씁니다. 경보가 디스코드로 오면 아래에서 **경보 이름**을 찾아 순서대로 확인합니다.
 
 - 경보 채널: dev → `#모니터링-알림`, prod → `#모니터링-알림-prod` (제목에 `[prod]`)
+- 배포 알림: dev → `#배포-알림` (Jenkins 빌드 결과), prod → `#배포-알림-prod` (Argo CD 배포 결과) → [prod 배포 알림](#prod-배포-알림-argo-cd)
 - 경보는 Grafana Alerting에서 1분마다 검사합니다 (폴더 · 그룹 `home-iot`). 기준은 [관측 설계 4절](observability.md#4-알림-기준)
 - 명령은 해당 클러스터 cp 노드에서 실행합니다: dev `t1-dev-cp`, prod `t1-prod-cp`
 - Grafana: dev `http://localhost:13000` · prod `http://localhost:13001` (터널은 [모니터링 가이드](monitoring-guide.md#브라우저로-grafana--prometheus-보기))
@@ -184,6 +185,29 @@ auth는 시작할 때 결과별 지표 줄(`success` · `fail` · `locked`, `ok`
 | 다시 빌드 | 실패한 서비스만 Jenkins에서 **지금 빌드** (변경이 없으면 저절로 다시 돌지 않음). 배포된 태그가 **최신 커밋을 담았는지**도 확인 (12/10: 디스크로 실패한 사이 머지된 auth 수정이 빠져 있었음 → auth만 다시 빌드) |
 | 원인 사례 | 12/9~10 94% → 100%: Jenkins 작업마다 Trivy 사전을 따로 둬서 7벌(약 13GB) + 이미지 · 빌드 캐시가 쌓이고 정리 담당이 없었음 |
 | 예방 (적용됨) | [Trivy 서버 모드](../ci/trivy-server/README.md) (사전 한 벌) · [docker-cleanup](../ci/cleanup/README.md) (평일 점심 자동 정리, 80% 넘으면 알림) |
+
+## prod 배포 알림 (Argo CD)
+
+경보가 아니라 **배포 결과 알림**입니다. prod Argo CD가 `home-iot-prod` 배포를 끝내면 디스코드 `#배포-알림-prod`로 보냅니다 (설정 [`notifications-prod.yaml`](../deploy/argocd/notifications-prod.yaml), #212). 명령은 `ssh t1-prod-cp` 에서 실행합니다.
+
+### ❌ prod 배포 실패 · ⚠️ prod 상태 Degraded
+
+| 항목 | 내용 |
+|---|---|
+| 뜻 | ❌ 새 설정을 prod에 다 넣지 못함 → **일부 또는 전부가 옛 버전**일 수 있음 / ⚠️ 앱 상태가 나빠짐. 배포 직후가 아니어도 옴 (파드가 나중에 죽는 경우 등) |
+| 확인 | 메시지의 "이유" → [공통 확인 순서](#공통-확인-순서) (prod). 파드 이미지 태그가 머지한 태그와 같은지도 확인: `kubectl -n home-iot get pods -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{.spec.containers[0].image}{"\n"}{end}'` |
+| 조치 | 같은 때 `#모니터링-알림-prod` 경보가 있으면 [장애별 대응](#장애별-대응)의 그 경보 절을 따름 · 배포 때문이면 [되돌리기](#되돌리기-모든-경보-공통) |
+
+### 배포했는데 알림이 안 올 때
+
+알림이 안 와도 **배포 자체에는 영향이 없습니다.** 먼저 Argo CD 화면에서 배포가 됐는지 보고, 알림 문제는 따로 확인합니다.
+
+| 순서 | 확인 | 명령 |
+|---|---|---|
+| 1 | 알림 프로그램 에러 | `kubectl -n argocd logs deploy/argocd-notifications-controller --since=30m \| grep -i error` |
+| 2 | 앱에 구독 표시 3줄이 있나 (Application 파일을 옛 버전으로 다시 apply하면 사라짐) | `kubectl -n argocd get application home-iot-prod -o jsonpath='{.metadata.annotations}'` |
+| 3 | 비밀값 **이름**이 `discord-deploy-prod-url` 인가 (값은 출력하지 않음) | `kubectl -n argocd get secret argocd-notifications-secret -o go-template='{{range $k, $v := .data}}{{$k}}{{"\n"}}{{end}}'` |
+| 4 | 디스코드 웹훅이 지워지지 않았나 | 디스코드 `#배포-알림-prod` → 채널 설정 → 연동 → 웹후크 |
 
 ---
 

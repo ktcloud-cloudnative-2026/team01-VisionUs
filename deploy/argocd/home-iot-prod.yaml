@@ -4,6 +4,10 @@ kind: Application
 metadata:
   name: home-iot-prod
   namespace: argocd
+  annotations:   # 배포 결과를 디스코드 #배포-알림-prod 로 (설정: notifications-prod.yaml, #212)
+    notifications.argoproj.io/subscribe.on-deployed.discord: ""
+    notifications.argoproj.io/subscribe.on-sync-failed.discord: ""
+    notifications.argoproj.io/subscribe.on-health-degraded.discord: ""
 spec:
   project: default
   source:

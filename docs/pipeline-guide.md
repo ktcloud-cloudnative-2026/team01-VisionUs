@@ -24,9 +24,7 @@
 | 올리기 | GHCR에 `sha-<커밋 7자리>` · `latest` 태그로 올림 | 중단 · 실패 알림 |
 | 배포 PR | `deploy/overlays/dev` 의 `newTag` 한 줄을 바꾼 `deploy(dev): <서비스> <태그>` PR을 만들고 **자동 머지** | 자동 머지가 안 되면 PR 링크를 디스코드로 → 직접 머지 |
 | dev 반영 | Argo CD(`home-iot-dev`)가 약 3분마다 Git을 보고 파드를 새 이미지로 교체 (롤링 업데이트) | [런북](runbook.md) |
-| prod 반영 | 사람이 같은 태그로 `deploy(prod)` PR → **머지 = 승인** → Argo CD(`home-iot-prod`). 디스코드 배포 알림은 없음 (Jenkins를 거치지 않음) → Argo CD 화면이나 prod Grafana 배포 세로선 · 버전 표로 확인 | [태그 규칙 3절](deploy-tags.md#3-prod-승인-배포) |
-
-- 개선점: prod 배포도 디스코드로 알리려면 Argo CD Notifications 설정이 필요합니다 (지금은 없음)
+| prod 반영 | 사람이 같은 태그로 `deploy(prod)` PR → **머지 = 승인** → Argo CD(`home-iot-prod`). 배포가 끝나면 **Argo CD가 디스코드 `#배포-알림-prod`로 결과(✅ 성공 · ❌ 실패와 이유 · ⚠️ 상태 나빠짐)를 알림** (Jenkins를 거치지 않으므로 Jenkins 알림과 별도, 설정 [`notifications-prod.yaml`](../deploy/argocd/notifications-prod.yaml)). 자세한 상태는 Argo CD 화면이나 prod Grafana 배포 세로선 · 버전 표로 확인 | [태그 규칙 3절](deploy-tags.md#3-prod-승인-배포) |
 
 그림 원본: [`images/pipeline-stages.mmd`](images/pipeline-stages.mmd) (Mermaid). 고치면 `mmdc -i pipeline-stages.mmd -o pipeline-stages.png -b white -s 2 -w 1100` 로 다시 만듭니다.
 

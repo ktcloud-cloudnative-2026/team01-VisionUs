@@ -41,7 +41,7 @@ dev에서 확인된 **같은 `sha-` 태그를 prod에 그대로** 올립니다. 
 2. `deploy/overlays/prod/kustomization.yaml`의 `newTag` **한 줄만** dev와 같은 태그로 바꾸는 PR을 만듭니다 (prod에 처음 올라가는 서비스는 아래 참고).
    - 브랜치 `deploy/prod-<서비스>-<태그>`, 제목 `deploy(prod): <서비스> <태그>`
    - 본문에 dev 배포 PR 번호와 확인 결과를 적습니다.
-3. **PR 머지 = 승인.** 머지하면 Argo CD(`home-iot-prod`)가 prod에 반영합니다.
+3. **PR 머지 = 승인.** 머지하면 Argo CD(`home-iot-prod`)가 prod에 반영합니다. **결과는 몇 분 안에 디스코드 `#배포-알림-prod`로 옵니다** (✅ 성공이면 끝, ❌ · ⚠️면 [런북](runbook.md) 확인).
 4. 팀원 PR은 서로 관심 가지고 살펴봅니다 (바뀐 게 태그 한 줄인지, dev와 같은 태그인지).
 
 - 첫 prod 배포: `deploy(prod): control sha-c3b55f7` (#55, 11/20)
