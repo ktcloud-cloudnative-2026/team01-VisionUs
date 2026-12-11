@@ -1,0 +1,29 @@
+# Argo CD 주문서: "Kyverno 공식 규칙 모음(baseline, Audit)을 dev 클러스터에 맞춰 둬라"
+# kyverno-dev 가 Healthy 가 된 뒤에 처음 한 번 직접 apply 합니다 (규칙 양식(CRD)이 먼저 있어야 함).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kyverno-policies-dev
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - repoURL: https://github.com/ktcloud-cloudnative-2026/team01-VisionUs.git
+      targetRevision: main
+      ref: values
+    - repoURL: https://kyverno.github.io/kyverno/
+      chart: kyverno-policies
+      targetRevision: 3.10.0           # 본체와 같은 버전으로 맞춤
+      helm:
+        releaseName: kyverno-policies
+        valueFiles:
+          - $values/deploy/kyverno/values/kyverno-policies.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kyverno
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true

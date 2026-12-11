@@ -1,0 +1,23 @@
+# Kyverno 본체 설정 (차트 kyverno 3.10.0 = Kyverno v1.20.0)
+# 차트 기본값에서 바꾸는 것만 적습니다.
+
+config:
+  webhooks:
+    # 접수 창구(webhook)가 검사하지 않을 네임스페이스
+    # 차트 기본값은 kube-system 하나뿐이라 Calico 쪽을 직접 추가합니다.
+    # (12/11 dev 확인: calico-system 의 calico-node·csi-node-driver 는 특권(privileged)으로 돌아야 함)
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values:
+            - kube-system
+            - calico-system
+            - calico-apiserver
+            - tigera-operator
+
+features:
+  # 시험 기간: Kyverno가 응답하지 못해도 배포는 통과시킵니다 (팀원 배포가 막히지 않게).
+  # Enforce 로 올릴 때 이 값을 다시 정합니다.
+  forceFailurePolicyIgnore:
+    enabled: true

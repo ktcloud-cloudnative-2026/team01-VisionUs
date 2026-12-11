@@ -1,0 +1,31 @@
+# Argo CD 주문서: "Kyverno 본체를 deploy/kyverno/values/kyverno.yaml 설정으로 dev 클러스터에 맞춰 둬라"
+# 모니터링(deploy/monitoring/monitoring-dev.yaml)과 같은 방식입니다. 이 파일은 dev 클러스터에 처음 한 번 직접 apply 합니다.
+# 차트 버전(targetRevision)을 바꾸면 merge 후 다시 apply 해야 반영됩니다.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kyverno-dev
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - repoURL: https://github.com/ktcloud-cloudnative-2026/team01-VisionUs.git
+      targetRevision: main
+      ref: values                      # 아래 $values = 이 저장소
+    - repoURL: https://kyverno.github.io/kyverno/
+      chart: kyverno
+      targetRevision: 3.10.0           # = Kyverno v1.20.0 (버전 고정)
+      helm:
+        releaseName: kyverno
+        valueFiles:
+          - $values/deploy/kyverno/values/kyverno.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kyverno
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true   # Kyverno CRD가 커서 필요 (모니터링과 같은 이유)

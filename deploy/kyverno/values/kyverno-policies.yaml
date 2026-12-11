@@ -1,0 +1,19 @@
+# Kyverno 공식 규칙 모음 설정 (차트 kyverno-policies 3.10.0)
+# 쿠버네티스 Pod Security Standards 를 Kyverno 규칙(ValidatingPolicy, CEL)으로 옮긴 것
+
+# baseline: 특권 컨테이너, 호스트 네트워크·경로·포트 등 "명백히 위험한 것" 12개
+podSecurityStandard: baseline
+
+# Audit: 막지 않고 보고서(PolicyReport)만 남깁니다. 팀과 예외를 정한 뒤 Enforce 로 올립니다.
+validationFailureAction: Audit
+
+# 규칙 쪽에서도 시험 기간엔 응답 실패 시 통과
+failurePolicy: Ignore
+
+# 모든 규칙에서 뺄 네임스페이스 (본체 webhook 예외와 같게 유지)
+vpolExclude:
+  excludeNamespaces:
+    - kube-system
+    - calico-system
+    - calico-apiserver
+    - tigera-operator
