@@ -36,10 +36,14 @@ spec:
             httpGet:
               path: /readyz
               port: http
+            timeoutSeconds: 3            # 과부하 때 잠깐 늦는 것은 기다림 (기본 1초)
+            periodSeconds: 5             # 회복하면 빨리 다시 요청을 받음 (기본 10초)
           livenessProbe:                 # 살아 있는지만
             httpGet:
               path: /healthz
               port: http
+            timeoutSeconds: 5            # 바쁜 파드를 죽은 것으로 보지 않게 (기본 1초)
+            failureThreshold: 6          # 연속 6번(약 60초) 실패해야 재시작 (기본 3번)
           lifecycle:
             preStop:                     # 종료 신호를 5초 늦춤 → 그동안 선로(kube-proxy)에서 이 파드가 먼저 빠짐
               sleep:
