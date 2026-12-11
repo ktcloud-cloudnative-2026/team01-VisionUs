@@ -128,7 +128,7 @@ auth 보안 지표를 보는 별도 대시보드입니다 (`deploy/monitoring/da
 | 패널 | 쿼리 | 보는 것 | 짝 경보 |
 |------|------|---------|---------|
 | 로그인 결과별 (5분 동안 건수) | `sum by (result) (increase(homeiot_auth_logins_total[5m]))` | 로그인 성공(`success`) · 실패(`fail`, 401) · 잠김(`locked`, 429) 건수 | HomeIotLoginFailSpike (실패·잠김 합쳐 20회) |
-| Refresh 결과별 (5분 동안 건수) | `sum by (result) (increase(homeiot_auth_refresh_total[5m]))` | `ok` · `invalid` · `expired` (Refresh 재사용 감지 기능 배포 후 `race` · `reused`) | HomeIotRefreshReuse (reused 1건) |
+| Refresh 결과별 (5분 동안 건수) | `sum by (result) (increase(homeiot_auth_refresh_total[5m]))` | `ok` · `invalid`(기록 없음) · `expired`(만료) · `race`(폐기 10초 이내 재사용, 정상 동시 요청) · `reused`(10초 넘어 재사용, 탈취 의심) | HomeIotRefreshReuse (reused 1건) |
 | JWT 거부 수 (5분 동안 건수) | `sum(increase(envoy_http_jwt_authn_denied[5m]))` | 게이트웨이가 JWT 검사에서 거절한 요청 (토큰 없음 · 만료 · 위조) | HomeIotTokenDenySpike (10건) |
 | 최근 로그인 실패 로그 (401) | `{namespace="home-iot", app="auth"} \| json \| path="/api/v1/auth/login" \| status=401 \| line_format "로그인 실패 {{.status}} · {{.durationMs}}ms · request_id={{.request_id}}"` (데이터 소스 Loki, 시각화 Logs) | 실패 시각 · 응답 시간 · `request_id` (이메일은 로그에 없음) | — |
 

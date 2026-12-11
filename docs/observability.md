@@ -56,7 +56,7 @@
 | (주의) 입구(게이트웨이) 5xx가 최근 2분 동안 1% 넘음 (파드가 죽은 동안의 503은 서비스 지표에 안 잡혀서 입구 기준) | 관측 영역 담당 | [runbook.md](runbook.md) · HomeIotGatewayErrorSpike |
 | (보안) 로그인 실패·잠김 5분 20회 이상 — 무차별 대입 의심 (잠금 중 거절된 시도도 셈). dev만, 임시값 | Auth Service 담당 (알림은 `#모니터링-알림` 공통) | [runbook.md](runbook.md) · HomeIotLoginFailSpike |
 | (보안) JWT 거부 5분 10건 이상 — 토큰 없음 · 만료 · 위조 토큰 반복. dev만, 임시값 | Auth Service 담당 (알림은 `#모니터링-알림` 공통) | [runbook.md](runbook.md) · HomeIotTokenDenySpike |
-| (보안) Refresh 재사용 감지 5분 1건 이상 — 토큰 탈취 의심. dev만, Refresh 재사용 감지 기능 배포 전에는 데이터 없음 | Auth Service 담당 (알림은 `#모니터링-알림` 공통) | [runbook.md](runbook.md) · HomeIotRefreshReuse |
+| (보안) Refresh 재사용 감지 5분 1건 이상 — 폐기된 지 10초가 넘은 Refresh 토큰이 다시 오면(`reused`) 토큰 탈취 의심. 10초 안의 재사용은 정상 동시 요청(`race`)으로 따로 세고 경보 대상이 아님. dev만 | Auth Service 담당 (알림은 `#모니터링-알림` 공통) | [runbook.md](runbook.md) · HomeIotRefreshReuse |
 
 - 경보는 Grafana Alerting(dev · prod 각각)에서 보내고, 디스코드 dev `#모니터링-알림` · prod `#모니터링-알림-prod` 로 옵니다
 - 로그로 원인을 찾은 기록: [log-case.md](log-case.md)

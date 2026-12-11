@@ -39,7 +39,7 @@ test('시작하자마자 결과별 줄이 0으로 있다 (재시작 직후 첫 �
   const text = await (await fetch(`${base()}/metrics`)).text();
   const expected = [
     ['homeiot_auth_logins_total', ['success', 'fail', 'locked']],
-    ['homeiot_auth_refresh_total', ['ok', 'invalid', 'expired']],
+    ['homeiot_auth_refresh_total', ['ok', 'invalid', 'expired', 'race', 'reused']],
   ];
   for (const [name, results] of expected) {
     for (const result of results) {

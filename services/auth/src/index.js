@@ -37,10 +37,10 @@ const refreshCounter = new svc.promClient.Counter({
   name: 'homeiot_auth_refresh_total', help: 'Refresh 토큰 재발급 결과', labelNames: ['result'], registers: [svc.registry],
 });
 // 시작할 때 결과별 줄을 0으로 미리 만든다 (#194)
-// → 줄이 첫 실패 때 처음 생기면 Prometheus increase() 가 그 첫 증가분을 0으로 계산해서, 재시작 직후 공격을 경보가 놓친다
-// (Refresh race · reused 는 재사용 감지 기능을 만들 때 여기에 추가)
+// → 줄이 첫 실패 때 처음 생기면 Prometheus increase() 가 처음 본 값을 출발점으로 삼아서, 처음 생긴 줄의 첫 증가분을 경보가 놓친다
+// (Refresh race · reused 는 평소 0이라 특히 중요: 첫 탈취 신호를 경보가 놓치지 않게)
 for (const result of ['success', 'fail', 'locked']) loginCounter.inc({ result }, 0);
-for (const result of ['ok', 'invalid', 'expired']) refreshCounter.inc({ result }, 0);
+for (const result of ['ok', 'invalid', 'expired', 'race', 'reused']) refreshCounter.inc({ result }, 0);
 
 const privateKey = envSecret('JWT_PRIVATE_KEY');
 const publicKey = crypto.createPublicKey(privateKey); // 개인키에서 공개키를 꺼냄 (JWKS 제공 · Refresh 토큰 확인용)
@@ -50,6 +50,9 @@ const REFRESH_AUDIENCE = `${AUDIENCE}-refresh`;
 const ACCESS_TTL = envInt('ACCESS_TOKEN_TTL_SEC', 3600);
 const REFRESH_TTL = envInt('REFRESH_TOKEN_TTL_SEC', 14 * 24 * 3600);
 const KID = env('JWT_KID', 'homeiot-1');
+// Refresh 재사용 감지: 폐기된 지 이 시간(초) 안에 다시 온 토큰은 정상 동시 요청(race)으로 본다
+// (탭 두 개가 동시에 갱신하면 늦은 쪽이 방금 폐기된 토큰을 낸다)
+const REUSE_GRACE_SEC = envInt('REFRESH_REUSE_GRACE_SEC', 10);
 
 const jwk = { ...publicKey.export({ format: 'jwk' }), kid: KID, alg: 'RS256', use: 'sig' };
 
@@ -239,7 +242,31 @@ r.post('/auth/refresh', wrap(async (req, res) => {
       [sha256(refreshToken)],
     );
     if (rowCount === 0) {
-      refreshCounter.inc({ result: 'invalid' }); // 2번 작업(재사용 감지)에서 invalid · expired · race · reused 로 나눔
+      // 폐기할 살아 있는 토큰이 없었다 → 왜인지 한 번 더 확인해서 지표를 나눈다 (응답은 모두 같은 401)
+      // 경과 시간은 DB 의 now() 로 계산 → 파드마다 시계가 달라도 같은 결과
+      const { rows: [old] } = await db.query(
+        `SELECT user_id, EXTRACT(EPOCH FROM (now() - revoked_at)) AS revoked_sec
+         FROM refresh_tokens WHERE token_hash = $1`,
+        [sha256(refreshToken)],
+      );
+      if (!old) {
+        refreshCounter.inc({ result: 'invalid' }); // DB에 기록이 없는 토큰
+      } else if (old.revoked_sec === null) {
+        refreshCounter.inc({ result: 'expired' }); // 기록 있음 + 폐기 안 됨 → DB 기준 만료
+      } else {
+        const revokedSec = Number(old.revoked_sec);
+        if (revokedSec <= REUSE_GRACE_SEC) {
+          // 정상 동시 요청. 유예 시간이 적당한지 나중에 판단하도록 실제 간격을 info 로 남긴다
+          // (dev · prod 는 LOG_LEVEL=info 라 debug 로 남기면 보이지 않음. race 는 드물어서 로그 양 부담 없음)
+          refreshCounter.inc({ result: 'race' });
+          logger.info('refresh token race', { userId: old.user_id, revokedSec });
+        } else {
+          // 오래전에 폐기된 토큰이 다시 왔다 → 누군가 옛 토큰을 들고 있었다 (탈취 의심 → HomeIotRefreshReuse 경보)
+          // 토큰 원문 · 해시는 남기지 않는다. request_id 는 공통 로거가 자동으로 붙인다
+          refreshCounter.inc({ result: 'reused' });
+          logger.warn('refresh token reuse detected', { userId: old.user_id, revokedSec: Math.round(revokedSec) });
+        }
+      }
       throw Errors.unauthorized('폐기되었거나 만료된 토큰입니다.');
     }
     const { rows } = await db.query(`${USER_SELECT} WHERE u.user_id = $1`, [payload.sub]);
