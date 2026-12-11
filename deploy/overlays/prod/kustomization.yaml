@@ -26,7 +26,7 @@ images:
 - name: ghcr.io/ktcloud-cloudnative-2026/team01-visionus/web
   newTag: sha-3f38fda
 - name: ghcr.io/ktcloud-cloudnative-2026/team01-visionus/web-nginx
-  newTag: sha-9c09a99
+  newTag: sha-52736ce
 # prod 환경 설정값 (dev와 DB_SCHEMA만 다름)
 configMapGenerator:
 - name: home-iot-config
