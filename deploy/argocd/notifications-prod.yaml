@@ -1,0 +1,59 @@
+# Argo CD 알림 설정 (prod 전용, #212)
+# prod Argo CD가 home-iot-prod 배포를 끝내면 디스코드 #배포-알림-prod 로 알린다.
+#
+# ⚠️ Argo CD가 자동으로 넣는 파일이 아님 → 바꾸면 prod에 직접 적용:
+#   kubectl -n argocd apply -f notifications-prod.yaml
+# 웹훅 주소는 여기 쓰지 않는다. prod Secret argocd-notifications-secret 의
+# discord-deploy-prod-url 에만 있다 ($discord-deploy-prod-url 가 그 이름).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-notifications-cm
+  namespace: argocd
+data:
+  # 1) 어디로 보내나: 디스코드 웹훅 (Jenkins 알림과 같은 방식)
+  service.webhook.discord: |
+    url: $discord-deploy-prod-url
+    headers:
+      - name: Content-Type
+        value: application/json
+
+  # 2) 언제 보내나
+  # 배포 성공 + 파드 정상 → 커밋마다 1번
+  trigger.on-deployed: |
+    - when: app.status.operationState != nil and app.status.operationState.phase in ['Succeeded'] and app.status.health.status == 'Healthy'
+      oncePer: app.status.operationState?.syncResult?.revision
+      send: [app-deployed]
+  # 배포 실패 → 실패 상태가 될 때 1번 (같은 커밋으로 다시 실패해도 알림)
+  trigger.on-sync-failed: |
+    - when: app.status.operationState != nil and app.status.operationState.phase in ['Error', 'Failed']
+      send: [app-sync-failed]
+  # 상태 나빠짐 → 나빠질 때 1번
+  trigger.on-health-degraded: |
+    - when: app.status.health.status == 'Degraded'
+      send: [app-health-degraded]
+
+  # 3) 무엇을 보내나
+  # toJson: 따옴표 · 줄바꿈이 섞여도 JSON이 안 깨지게. 디스코드 메시지는 2000자까지라 실패 이유는 1500자에서 자름
+  # 시간은 넣지 않음: 디스코드가 메시지 시각을 보는 사람의 시간대로 붙여 줌
+  template.app-deployed: |
+    webhook:
+      discord:
+        method: POST
+        body: |
+          {{- $repo := trimSuffix ".git" .app.spec.source.repoURL -}}
+          {{- $rev := .app.status.operationState.syncResult.revision -}}
+          {{- $title := (call .repo.GetCommitMetadata $rev).Message | splitList "\n" | first -}}
+          {"content": {{ printf "✅ **prod 배포 완료** (`%s`)\n커밋: [%s](%s/commit/%s) %s" .app.metadata.name (trunc 7 $rev) $repo $rev $title | toJson }}}
+  template.app-sync-failed: |
+    webhook:
+      discord:
+        method: POST
+        body: |
+          {"content": {{ printf "❌ **prod 배포 실패** (`%s`)\n이유: %s\nArgo CD 화면에서 확인해 주세요." .app.metadata.name (trunc 1500 .app.status.operationState.message) | toJson }}}
+  template.app-health-degraded: |
+    webhook:
+      discord:
+        method: POST
+        body: |
+          {"content": {{ printf "⚠️ **prod 상태 Degraded** (`%s`)\n파드가 정상으로 뜨지 않았습니다. Argo CD 화면 · runbook을 확인해 주세요." .app.metadata.name | toJson }}}
