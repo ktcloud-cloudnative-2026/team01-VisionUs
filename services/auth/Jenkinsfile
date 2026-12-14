@@ -54,7 +54,9 @@ pipeline {
               exit 0
             fi
             mkdir -p "$JENKINS_HOME/.sonar-$JOB_NAME"
-            docker run --rm -u "$(id -u):$(id -g)" \
+            # 검사는 메모리를 약 1.7GB 써서 t1-ci(4GB)에서 동시에 하나만 돌린다. 다른 서비스가 검사 중이면 최대 15분 기다림
+            echo "🔒 다른 서비스가 코드 검사 중이면 순서를 기다립니다 (최대 15분)"
+            flock -w 900 /tmp/sonarqube-scan.lock docker run --rm -u "$(id -u):$(id -g)" \
               -e SONAR_HOST_URL="$SONAR_HOST_URL" -e SONAR_TOKEN \
               -e SONAR_USER_HOME=/sonar-cache -v "$JENKINS_HOME/.sonar-$JOB_NAME":/sonar-cache \
               -e SCANNER_WORKDIR_PATH=/usr/src/.scannerwork \

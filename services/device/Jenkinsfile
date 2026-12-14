@@ -41,6 +41,37 @@ pipeline {
         sh 'docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$WORKSPACE/services/device":/src -w /src node:24-alpine sh -c "npm ci && npm test"'
       }
     }
+    stage('코드 검사') {
+      // SonarQube(dev 10.10.21.122)로 소스 코드를 검사한다. 품질 기준(Quality Gate)에 걸리면 빌드를 멈춘다
+      // 서버가 응답하지 않으면 경고만 남기고 넘어간다 (시험 기간: 검사 서버 장애로 배포까지 막히지 않게)
+      when { anyOf { changeset 'services/device/**'; triggeredBy 'UserIdCause' } }
+      steps {
+        withCredentials([string(credentialsId: 'sonarqube-token', variable: 'SONAR_TOKEN')]) {
+          sh '''
+            SONAR_HOST_URL=http://10.10.21.122:9000
+            if ! curl -fsS --max-time 10 "$SONAR_HOST_URL/api/system/status" | grep -q '"status":"UP"'; then
+              echo "⚠️ SonarQube 서버가 응답하지 않아 코드 검사를 건너뜁니다 (빌드는 계속)"
+              exit 0
+            fi
+            mkdir -p "$JENKINS_HOME/.sonar-$JOB_NAME"
+            # 검사는 메모리를 약 1.7GB 써서 t1-ci(4GB)에서 동시에 하나만 돌린다. 다른 서비스가 검사 중이면 최대 15분 기다림
+            echo "🔒 다른 서비스가 코드 검사 중이면 순서를 기다립니다 (최대 15분)"
+            flock -w 900 /tmp/sonarqube-scan.lock docker run --rm -u "$(id -u):$(id -g)" \
+              -e SONAR_HOST_URL="$SONAR_HOST_URL" -e SONAR_TOKEN \
+              -e SONAR_USER_HOME=/sonar-cache -v "$JENKINS_HOME/.sonar-$JOB_NAME":/sonar-cache \
+              -e SCANNER_WORKDIR_PATH=/usr/src/.scannerwork \
+              -v "$WORKSPACE/services/device":/usr/src -w /usr/src \
+              sonarsource/sonar-scanner-cli:12.5.0.4351_8.5.0 \
+              -Dsonar.projectKey=team01-device \
+              -Dsonar.sources=src,common \
+              -Dsonar.tests=test \
+              -Dsonar.exclusions='**/node_modules/**' \
+              -Dsonar.qualitygate.wait=true \
+              -Dsonar.qualitygate.timeout=300
+          '''
+        }
+      }
+    }
     stage('빌드') {
       when { anyOf { changeset 'services/device/**'; triggeredBy 'UserIdCause' } }
       steps { sh 'docker build --pull -t "$IMAGE:$TAG" -t "$IMAGE:latest" services/device' }
@@ -122,6 +153,6 @@ EOF
         notifyDiscord("❌ **device** 빌드 실패 (#${env.BUILD_NUMBER})\n태그: `${env.TAG ?: '-'}`\nJenkins에서 device 작업의 Console Output을 확인해 주세요.")
       }
     }
-    cleanup { sh 'rm -f pr.json pr-res.json pr-url.txt merge-res.json merged.txt discord.json' }
+    cleanup { sh 'rm -rf services/device/.scannerwork; rm -f pr.json pr-res.json pr-url.txt merge-res.json merged.txt discord.json' }
   }
 }
