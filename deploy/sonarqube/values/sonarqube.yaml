@@ -1,0 +1,40 @@
+# SonarQube 설정 (차트 기본값에서 바꾸는 것만 적음)
+# 차트: sonarqube/sonarqube 2026.6.1000 (앱 2026.6.0)
+
+# 1) 무료판(Community Build)으로 설치
+community:
+  enabled: true
+
+# 2) 노드 커널 설정을 바꾸는 특권(privileged) 초기화 컨테이너를 끔
+#    dev 워커 2대의 vm.max_map_count 가 이미 1048576 (필요 524288 이상)이라 필요 없음
+initSysctl:
+  enabled: false
+
+# 3) 분석 기록이 파드 재시작 뒤에도 남도록 디스크 연결 (모니터링과 같은 local-path)
+persistence:
+  enabled: true
+  storageClass: local-path
+  size: 5Gi
+
+# 4) 메모리 줄이기 (기본: 요청 4GB / 한도 10GB → 워커 7.7GB에 너무 큼)
+#    설치 뒤 실제 사용량을 보고 다시 맞춘다
+resources:
+  requests:
+    cpu: 400m
+    memory: 2Gi
+  limits:
+    cpu: 800m
+    memory: 4Gi
+
+# 5) 상태 확인용 비밀번호(passcode)는 Git에 적지 않고, 손으로 만든 Secret에서 읽음
+#    Secret 만드는 법: deploy/sonarqube/README.md
+monitoringPasscodeSecretName: sonarqube-monitoring
+monitoringPasscodeSecretKey: passcode
+
+# 6) helm test 용 파드는 Argo 배포에 필요 없어서 끔
+tests:
+  enabled: false
+
+# 7) Jenkins(t1-ci)와 브라우저에서 접속하도록 MetalLB 주소를 받음. IP는 sonarqube-dev.yaml 에서 고정
+service:
+  type: LoadBalancer
