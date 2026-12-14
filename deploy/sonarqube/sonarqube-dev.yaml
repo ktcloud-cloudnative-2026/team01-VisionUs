@@ -1,0 +1,35 @@
+# Argo CD 주문서: "SonarQube를 deploy/sonarqube/values/sonarqube.yaml 설정으로 dev 클러스터에 맞춰 둬라"
+# 모니터링 · Kyverno와 같은 방식입니다. 이 파일은 dev 클러스터에 처음 한 번 직접 apply 합니다.
+# 차트 버전(targetRevision)을 바꾸면 merge 후 다시 apply 해야 반영됩니다.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: sonarqube-dev
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - repoURL: https://github.com/ktcloud-cloudnative-2026/team01-VisionUs.git
+      targetRevision: main
+      ref: values                      # 아래 $values = 이 저장소
+    - repoURL: https://SonarSource.github.io/helm-chart-sonarqube
+      chart: sonarqube
+      targetRevision: 2026.6.1000      # = SonarQube 2026.6.0 (버전 고정)
+      helm:
+        releaseName: sonarqube
+        valueFiles:
+          - $values/deploy/sonarqube/values/sonarqube.yaml
+        valuesObject:                  # dev 클러스터 전용 값: 접속 주소 고정 (MetalLB dev 대역)
+          service:
+            annotations:
+              metallb.io/loadBalancerIPs: 10.10.21.122   # SonarQube
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: sonarqube
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
