@@ -140,7 +140,8 @@ r.post('/auth/signup', wrap(async (req, res) => {
   const building = normalizeNo(req.body?.building, 4);
   const unit = normalizeNo(req.body?.unit, 5);
   const details = [];
-  if (typeof email !== 'string' || !EMAIL_RE.test(email) || email.length > 255) details.push({ field: 'email', message: '이메일 형식이 올바르지 않습니다.' });
+  // 길이를 먼저 본다: 아주 긴 문자열이 정규식에 들어가면 검사 시간이 길이의 제곱으로 늘어나 auth 전체가 멈춘다 (ReDoS)
+  if (typeof email !== 'string' || email.length > 255 || !EMAIL_RE.test(email)) details.push({ field: 'email', message: '이메일 형식이 올바르지 않습니다.' });
   if (typeof password !== 'string' || password.length < 8 || password.length > 72) details.push({ field: 'password', message: '비밀번호는 8자 이상(72자 이하)이어야 합니다.' });
   if (typeof name !== 'string' || !name.trim() || name.length > 50) details.push({ field: 'name', message: '이름을 입력하세요 (50자 이하).' });
   // 동·호수 필수 (비어 있거나 숫자가 아니면 가입 거절)

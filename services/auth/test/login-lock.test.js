@@ -100,6 +100,19 @@ test('255자 넘는 이메일은 400 (가입과 같은 규칙 · 메모리 보�
   assert.equal((await login(`${'a'.repeat(250)}@test.local`)).status, 400);
 });
 
+test('회원가입: 아주 긴 이메일은 정규식 검사 전에 바로 400 (ReDoS 방지)', async () => {
+  // "a@" 뒤에 점을 잔뜩 붙이면 이메일 정규식이 되돌아가며 다시 맞춰 보느라 수 초가 걸린다 (길이의 제곱)
+  // 길이(255자)를 먼저 보면 정규식까지 가지 않고 바로 거절된다
+  const email = `a@${'.'.repeat(90000)} `;
+  const started = Date.now();
+  const res = await fetch(`${base()}/api/v1/auth/signup`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email, password: 'password123', name: 'tester', building: '101', unit: '1203' }),
+  });
+  assert.equal(res.status, 400);
+  assert.ok(Date.now() - started < 1000, `거절까지 ${Date.now() - started}ms (1초 넘으면 정규식이 먼저 돈 것)`);
+});
+
 test('DB 장애로 판정 못 한 시도는 세지 않음 → 회복 후 바로 401', async () => {
   dbDown = true;
   try {
