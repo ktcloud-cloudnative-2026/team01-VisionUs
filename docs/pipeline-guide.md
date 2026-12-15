@@ -11,7 +11,7 @@
 
 ```
 [처음 한 번]  sample 복사 → 이름 바꾸기 → dev 목록에 등록 → 올리기 → Jenkins 작업 만들기
-[매번]        PR 머지 → (자동) Jenkins: 테스트 · 빌드 · 보안 검사 · 이미지 올리기 · dev 배포 PR 생성 · 자동 머지
+[매번]        PR 머지 → (자동) Jenkins: 테스트 · 코드 검사 · 빌드 · 보안 검사 · 이미지 올리기 · dev 배포 PR 생성 · 자동 머지
               → (자동) Argo CD가 dev에 배포 → dev에서 확인 → prod는 사람이 PR로 승인
 ```
 
@@ -19,6 +19,7 @@
 |---|---|---|
 | 시작 조건 | 이번 커밋에서 `services/<서비스>/` (화면은 `web/` · `nginx/`)가 바뀌었는지 확인. 안 바뀌었으면 건너뜀 (문서 · 배포 설정 · 배포 PR 커밋도 여기서 걸러짐). Jenkins에서 **지금 빌드**를 누르면 변경이 없어도 빌드 | - |
 | 테스트 | `npm ci && npm test` (node 컨테이너 안에서) | 중단 · 디스코드 실패 알림 |
+| 코드 검사 | SonarQube로 소스 코드를 읽어서 검사 (새 코드에 문제가 있으면 실패). 메모리 때문에 **한 번에 하나씩** 돌고, 다른 서비스가 검사 중이면 최대 15분 기다림. 서버가 응답 없으면 경고만 남기고 계속 ([SonarQube](../deploy/sonarqube/README.md)) | 중단 · 실패 알림 · 이미지 안 만들어짐 |
 | 빌드 | 멀티스테이지 Dockerfile로 이미지 만들기 (연습용 sample만 한 단계, [이미지 크기 비교](image-size.md)) | 중단 · 실패 알림 |
 | 스캔 | Trivy로 CRITICAL 취약점 검사 (고칠 수 있는 것만). 사전은 t1-ci의 [Trivy 서버](../ci/trivy-server/README.md)에 물어봄 | 중단 · 실패 알림 |
 | 올리기 | GHCR에 `sha-<커밋 7자리>` · `latest` 태그로 올림 | 중단 · 실패 알림 |
@@ -143,6 +144,8 @@ Jenkins 화면 여는 법은 아래 [참고](#jenkins-화면-보기)에 있습�
    | Credentials | `smh4261/******` (github) |
    | Branch Specifier | `*/main` |
    | Script Path | `services/<서비스>/Jenkinsfile` |
+
+   **SonarQube 프로젝트도 미리 만듭니다**: SonarQube 화면 → Create Project → Local project → 이름 `team01-<서비스>`, 브랜치 `main` (2번에서 Jenkinsfile의 `team01-sample` 이 내 서비스 이름으로 바뀌어 있음). 여는 법은 [SonarQube](../deploy/sonarqube/README.md#접속)
 
 3. **저장** → 5번 PR이 머지된 뒤 **지금 빌드** 한 번 (처음 한 번 눌러야 자동 실행이 등록됩니다)
 
