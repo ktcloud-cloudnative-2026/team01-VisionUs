@@ -53,11 +53,3 @@ app.get('/metrics', async (req, res) => {
 
 // 이 서비스의 API (복사해서 쓸 때 이 아래를 자기 기능으로 바꾸기)
 app.get('/api/v1/sample', (req, res) => res.json({ message: 'hello from sample v3' }));
-
-// ⚠️ SonarQube 차단 시험용 (일부러 넣은 나쁜 코드, 확인 후 바로 되돌림)
-// 어디에서도 부르지 않는 함수라 배포되더라도 실행되지 않는다
-const sonarBlockTestPassword = 'admin1234';
-function sonarBlockTest(input) {
-  const unused = sonarBlockTestPassword;
-  return eval(input);
-}
