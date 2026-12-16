@@ -42,6 +42,14 @@ spec:
         releaseName: alloy
         valueFiles:
           - $values/deploy/monitoring/values/alloy.yaml
+    - repoURL: https://kubernetes-sigs.github.io/metrics-server/
+      chart: metrics-server
+      targetRevision: 3.14.0
+      helm:
+        releaseName: metrics-server
+        valuesObject:
+          args:
+            - --kubelet-insecure-tls   # kubeadm 실습 클러스터: kubelet 인증서 검증 생략 (HPA용 CPU 값 수집)
   destination:
     server: https://kubernetes.default.svc
     namespace: monitoring
