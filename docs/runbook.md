@@ -128,9 +128,9 @@
 | 조치 | ① 파드 상태 · Events 확인 (서비스들은 자동 재연결) ② Secret 값 확인 후 다시 등록 → 값은 파드가 **시작할 때만** 읽으므로 `kubectl -n home-iot delete pod -l app=mosquitto` 로 다시 띄움 (Deployment가 새 파드를 만듦, 서비스 쪽 값도 바꿨다면 그 서비스 파드도 같은 방법) ③ `kubectl -n home-iot get endpointslice -l kubernetes.io/service-name=mosquitto` (ENDPOINTS 칸에 파드 IP가 있어야 정상) |
 | 되돌리기 | `deploy/base/infra/mosquitto.yaml` 최근 변경이 원인이면 되돌리는 PR (base라 dev · prod 둘 다 영향) |
 
-### 보안 경보 (dev만 · 임시값)
+### 보안 경보
 
-아래 3개는 **dev에만** 있고 라벨은 `severity=warning` · `category=security`, 디스코드 메시지 앞에 `(보안)` 이 붙습니다. 알림은 다른 경보와 같은 `#모니터링-알림` 으로 오고(라벨로 따로 보내는 설정은 아직 없음), 대응은 Auth Service 담당입니다. 임계값은 12/9 dev 실측(사용자 1~2명)으로 정한 **임시값**이며 12/11 관찰 후 확정합니다. Grafana 대시보드 **Home IoT 보안**에서 같이 봅니다 ([지표 가이드 2-5](metrics-guide.md#2-5-보안-home-iot-보안-대시보드)).
+아래 3개 중 **로그인 실패 · JWT 거부는 dev와 prod에, Refresh 재사용은 dev에만** 있고 라벨은 `severity=warning` · `category=security`, 디스코드 메시지 앞에 `(보안)` 이 붙습니다. 알림은 다른 경보와 같은 채널(dev `#모니터링-알림` · prod `#모니터링-알림-prod`)로 오고(라벨로 따로 보내는 설정은 아직 없음), 대응은 Auth Service 담당입니다. 임계값은 dev를 12/9~12/11 이틀 관찰해(시험 시간 제외, 평소 최대 로그인 실패·잠김 4.4회 · JWT 거부 3.3건, 사용자 1~2명) 그대로 유지하기로 했고, prod도 같은 값을 씁니다. prod는 트래픽을 본 뒤 필요하면 조정합니다. Grafana 대시보드 **Home IoT 보안**에서 같이 봅니다 ([지표 가이드 2-5](metrics-guide.md#2-5-보안-home-iot-보안-대시보드)).
 
 #### 알아 둘 점: 재시작 직후에는 경보 숫자가 적게 잡힐 수 있음
 
