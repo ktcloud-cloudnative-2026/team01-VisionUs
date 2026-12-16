@@ -1,6 +1,6 @@
 # 부하 테스트 (k6 · 출시 전 용량 테스트)
 
-[← README](../README.md) · [관측 설계](observability.md) · [런북](runbook.md) · [롤백 시연](rollback-demo.md)
+[← README](../README.md) · [관측 설계](observability.md) · [런북](runbook.md) · [롤백 시연](rollback-demo.md) · [HPA](hpa.md)
 
 2026-11-27, dev 클러스터에서 "예상보다 훨씬 많은 사용자가 각자 기기를 등록해 두고 동시에 쓰면 버티는가"를 k6로 확인했습니다. 스크립트: [`load/capacity.js`](../load/capacity.js)
 
@@ -11,7 +11,7 @@
 - **이미 접속한 사용자는 1,000명(예상의 10배)까지 문제없음**: 단계마다 p95 84ms 이하, 기획서 기준(p95 0.5초) 통과
 - **사용자가 한꺼번에 새로 들어오는 순간이 약점**: 30초에 약 500명이 로그인하면(초당 약 17명) 인증(auth) 서비스가 막혀 로그인 p95 12.4초, 실패 0.44%, auth 파드 재시작
 - **조치**: auth 파드를 2개로 → 로그인 p95 0.17초, 실패 0%, 재시작 없음
-- **남은 개선점**: HPA로 몰릴 때만 자동으로 늘리기(심화 과제), 종료 순서, 살아 있는지 검사 대기 시간
+- **남은 개선점**: 종료 순서, 살아 있는지 검사 대기 시간 (HPA는 [완료](hpa.md): 적용 후 로그인 p95 0.11초, 이벤트 조회 p95 0.13초)
 
 ## 2. 테스트 설계
 
@@ -81,10 +81,10 @@ dev overlay에서 auth 파드를 2개로 늘렸습니다 (PR 한 줄, prod는 �
 
 | 개선점 | 설명 |
 |---|---|
-| HPA (심화 과제) | 지금은 손으로 2개 고정. CPU를 보고 몰릴 때만 늘렸다 줄이게 자동화. metrics-server 설치가 먼저 |
+| ~~HPA (심화 과제)~~ | **완료 (12/16)**: 서비스별 HPA로 몰릴 때만 늘림, auth 2개 고정 대체 → [HPA](hpa.md) |
 | 종료 순서 | 꺼질 때 처리 중인 요청이 끝난 뒤 DB 연결을 닫아야 함 (`common/src/service.js`, 모든 서비스 공통) |
 | 살아 있는지 검사 | 대기 1초 · 3번이면 바쁜 파드도 죽은 것으로 봄. `timeoutSeconds` · `failureThreshold` 조정 검토 |
-| 이벤트 조회 | 기준 안(p95 약 0.3초)이지만 다른 API보다 느림. 원인은 아직 확인하지 않음 |
+| 이벤트 조회 | 기준 안(p95 약 0.3초)이지만 다른 API보다 느림. HPA 적용 후 p95 0.13초 (telemetry가 늘어나며 개선, 원인 자체는 아직 확인하지 않음) |
 
 ## 5. 다시 해보기
 
@@ -92,9 +92,9 @@ dev overlay에서 auth 파드를 2개로 늘렸습니다 (PR 한 줄, prod는 �
 # t1-ci (k6 설치: 홈 폴더에만, sudo 필요 없음)
 mkdir -p ~/k6/results && cd ~/k6
 curl -sL https://github.com/grafana/k6/releases/download/v0.54.0/k6-v0.54.0-linux-amd64.tar.gz | tar xz
-cp <저장소>/load/*.js .
+cp <저장소>/load/*.js .      # 이미 받아 둔 스크립트도 저장소 최신으로 덮어쓰기 (옛 버전은 가입이 거부됨, hpa.md 5장)
 
-read -s K6_PASSWORD; export K6_PASSWORD      # 테스트 계정 비밀번호. Git에 쓰지 않음
+read -s K6_PASSWORD; export K6_PASSWORD      # 테스트 계정 비밀번호(8자 이상). Git에 쓰지 않음
 LABEL=capacity ACCOUNTS=334 STEPS=100,300,500,1000 ./k6-v0.54.0-linux-amd64/k6 run capacity.js
 ACCOUNTS=334 ./k6-v0.54.0-linux-amd64/k6 run capacity-cleanup.js   # 뒷정리: 테스트 기기 삭제
 unset K6_PASSWORD

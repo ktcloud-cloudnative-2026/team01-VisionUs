@@ -22,6 +22,7 @@
 | | 모니터링 (Prometheus · Grafana · Loki) · 대시보드 | [모니터링 가이드](docs/monitoring-guide.md) · [대시보드 JSON](deploy/monitoring/dashboards/home-iot-overview.json) |
 | | 경보 · 장애 대응 · 로그로 원인 찾은 사례 | [런북](docs/runbook.md) · [로그 사례](docs/log-case.md) |
 | | 부하 테스트 (k6) 개선 전후 | [부하 테스트](docs/load-test.md) · [`load/`](load/) |
+| | HPA 자동 확장 (심화) · 부하 중 Pod 수 | [HPA](docs/hpa.md) · [`hpa.yaml`](deploy/overlays/dev/hpa.yaml) |
 
 ## 문서
 
@@ -47,6 +48,7 @@
 | | [지표 가이드](docs/metrics-guide.md) | 대시보드 패널 · 쿼리 읽는 법 |
 | | [로그 사례](docs/log-case.md) | Loki로 원인 찾은 기록 |
 | | [부하 테스트](docs/load-test.md) | 출시 전 용량 테스트 (동시 100 → 1,000명) · 로그인 병목 트러블슈팅 |
+| | [HPA](docs/hpa.md) | 서비스별 자동 확장 · 적용 전후 비교 (로그인 p95 −35%, 이벤트 조회 −63%) |
 | | [이미지 크기 비교](docs/image-size.md) | 멀티스테이지 빌드 전후 (285MB → 226MB) |
 
 ## 링크
