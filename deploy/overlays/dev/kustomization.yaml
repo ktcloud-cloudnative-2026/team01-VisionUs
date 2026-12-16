@@ -12,6 +12,7 @@ resources:
 - ../../base/simulator
 - ../../base/infra
 - ../../base/web
+- hpa.yaml
 
 images:
 - name: ghcr.io/ktcloud-cloudnative-2026/team01-visionus/auth
@@ -49,13 +50,27 @@ configMapGenerator:
   name: home-iot-config
   namespace: home-iot
 
-# 용량 테스트: 동시 1,000명(30초에 500명 로그인)에서 auth CPU 약 0.9코어, 로그인 p95 12초
-# → bcryptjs 비밀번호 확인이 파드 하나를 붙잡음 → 파드 2개로 나눠 처리 (dev만)
+# Pod 수는 HPA(hpa.yaml)가 정함 → base의 replicas를 지워 Argo CD와 HPA가 서로 되돌리지 않게 함
+# (이전: 용량 테스트 결과로 auth를 2개로 고정 → 이제 HPA가 auth 1~4개로 조절)
 patches:
 - patch: |-
-    - op: replace
+    - op: remove
       path: /spec/replicas
-      value: 2
+  target:
+    kind: Deployment
+    name: ^(auth|device|control|telemetry)$
+# HPA 사용률의 기준(requests.cpu)을 실측에 맞춤 (base 50m은 공통 템플릿 기본값). control은 50m 유지
+- patch: |-
+    - op: replace
+      path: /spec/template/spec/containers/0/resources/requests/cpu
+      value: 250m
   target:
     kind: Deployment
     name: auth
+- patch: |-
+    - op: replace
+      path: /spec/template/spec/containers/0/resources/requests/cpu
+      value: 100m
+  target:
+    kind: Deployment
+    name: ^(device|telemetry)$
