@@ -67,7 +67,7 @@ ssh -N t1-grafana        # 내 PC PowerShell, 창을 열어 둔 채로
 
 - 화면에서 불러온 대시보드는 **Grafana의 PVC에만 저장**됩니다. Grafana를 다시 설치하면 사라지고, prod에는 따로 불러와야 합니다
 - 화면에서 패널을 고쳤다면 오른쪽 위 **Export → Export as JSON** 으로 받아서 저장소의 JSON 파일도 같이 바꿔 PR로 올립니다
-- 보안 대시보드 `home-iot-security.json` 은 다른 Grafana에서도 쓰도록 **외부 공유용**(Classic, `Export for sharing externally`)으로 내보낸 파일이라, Import할 때 **Prometheus** 와 **Loki** 를 고르는 칸이 나옵니다. 각각 `Prometheus`, `Loki` 를 고릅니다 (Loki는 dev · prod 의 내부 ID가 달라서 이렇게 함). 지금은 dev에만 있음
+- 보안 대시보드 `home-iot-security.json` 은 다른 Grafana에서도 쓰도록 **외부 공유용**(Classic, `Export for sharing externally`)으로 내보낸 파일이라, Import할 때 **Prometheus** 와 **Loki** 를 고르는 칸이 나옵니다. 각각 `Prometheus`, `Loki` 를 고릅니다 (Loki는 dev · prod 의 내부 ID가 달라서 이렇게 함). dev · prod 모두 import함
 
 ## 2. 대시보드 읽는 법
 
@@ -123,7 +123,7 @@ ssh -N t1-grafana        # 내 PC PowerShell, 창을 열어 둔 채로
 
 ### 2-5. 보안 (Home IoT 보안 대시보드)
 
-auth 보안 지표를 보는 별도 대시보드입니다 (`deploy/monitoring/dashboards/home-iot-security.json`, 지금은 dev만). 패널마다 짝이 되는 보안 경보가 있고, 그래프와 경보가 **같은 5분 구간**이라 그래프 값이 기준을 넘으면 경보가 울립니다 (로그인은 `fail` · `locked` 두 줄을 더한 값).
+auth 보안 지표를 보는 별도 대시보드입니다 (`deploy/monitoring/dashboards/home-iot-security.json`, dev · prod). 패널마다 짝이 되는 보안 경보가 있고, 그래프와 경보가 **같은 5분 구간**이라 그래프 값이 기준을 넘으면 경보가 울립니다 (로그인은 `fail` · `locked` 두 줄을 더한 값).
 
 | 패널 | 쿼리 | 보는 것 | 짝 경보 |
 |------|------|---------|---------|
@@ -282,7 +282,7 @@ broker_clients_connected
 
 ## 7. 관측 설계와의 대응
 
-[관측 설계](./observability.md) 4절 알림 기준을 어느 패널 · 쿼리로 보는지입니다. 알림 규칙은 Grafana Alerting에 prod 9개 · dev 12개(주의 단계 `severity=warning` 2개 포함, 보안 경보 3개는 dev만 · 라벨 `category=security`)로 만들었고, 울렸을 때 대응은 [런북](./runbook.md)을 봅니다.
+[관측 설계](./observability.md) 4절 알림 기준을 어느 패널 · 쿼리로 보는지입니다. 알림 규칙은 Grafana Alerting에 prod 11개 · dev 12개(주의 단계 `severity=warning` 2개 포함, 보안 경보 3개는 dev, 이 중 로그인 · JWT 2개는 prod에도 · 라벨 `category=security`)로 만들었고, 울렸을 때 대응은 [런북](./runbook.md)을 봅니다.
 
 | 알림 기준 | 보는 곳 | 쿼리 |
 |-----------|---------|------|
@@ -293,8 +293,8 @@ broker_clients_connected
 | MQTT Broker 연결 클라이언트 0 (2분 이상) | 2-3 연결 클라이언트 수 | `broker_clients_connected <= 1` (exporter 포함이라 1 이하) |
 | (주의) Pod 재시작 5분 내 1회 이상 | 기본 대시보드 · 4절 재시작 수 | `sum by (pod) (increase(kube_pod_container_status_restarts_total{namespace="home-iot"}[5m])) > 0` |
 | (주의) 입구 5xx가 최근 2분 동안 1% 넘음 | 2-2 입구 5xx 에러율 | [런북](./runbook.md) HomeIotGatewayErrorSpike 의 쿼리 (관리용 `admin` · `eg-*` 리스너 제외) |
-| (보안, dev만) 로그인 실패·잠김 5분 20회 이상 | 2-5 로그인 결과별 · 최근 로그인 실패 로그 | `sum(increase(homeiot_auth_logins_total{result=~"fail\|locked"}[5m])) > 19` |
-| (보안, dev만) JWT 거부 5분 10건 이상 | 2-5 JWT 거부 수 | `sum(increase(envoy_http_jwt_authn_denied[5m])) > 9` |
+| (보안) 로그인 실패·잠김 5분 20회 이상 | 2-5 로그인 결과별 · 최근 로그인 실패 로그 | `sum(increase(homeiot_auth_logins_total{result=~"fail\|locked"}[5m])) > 19` |
+| (보안) JWT 거부 5분 10건 이상 | 2-5 JWT 거부 수 | `sum(increase(envoy_http_jwt_authn_denied[5m])) > 9` |
 | (보안, dev만) Refresh 재사용 감지 5분 1건 이상 | 2-5 Refresh 결과별 | `sum(increase(homeiot_auth_refresh_total{result="reused"}[5m])) > 0` |
 
 ## 8. 데이터가 안 보일 때
