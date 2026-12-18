@@ -17,7 +17,7 @@ config:
             - tigera-operator
 
 features:
-  # 시험 기간: Kyverno가 응답하지 못해도 배포는 통과시킵니다 (팀원 배포가 막히지 않게).
-  # Enforce 로 올릴 때 이 값을 다시 정합니다.
+  # 켜면 규칙의 failurePolicy 를 전부 Ignore(통과)로 덮어씁니다.
+  # 12/18 회의에서 Fail(차단)로 정해서 끕니다. (#248)
   forceFailurePolicyIgnore:
-    enabled: true
+    enabled: false
