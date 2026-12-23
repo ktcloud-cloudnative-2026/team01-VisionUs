@@ -27,7 +27,7 @@ prometheus:
   additionalServiceMonitors:
     - name: home-iot
       namespaceSelector:
-        matchNames: [home-iot]
+        matchNames: [home-iot, iot-service]
       selector:
         matchExpressions:
           - key: app
