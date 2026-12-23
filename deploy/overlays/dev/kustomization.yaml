@@ -18,7 +18,7 @@ resources:
 
 images:
 - name: ghcr.io/ktcloud-cloudnative-2026/team01-visionus/auth
-  newTag: sha-57db06b
+  newTag: sha-985ae59
 - name: ghcr.io/ktcloud-cloudnative-2026/team01-visionus/control
   newTag: sha-3adec4f
 - name: ghcr.io/ktcloud-cloudnative-2026/team01-visionus/device
@@ -47,7 +47,7 @@ configMapGenerator:
   - DEVICE_SERVICE_URL=http://device
   - COMMAND_TIMEOUT_MS=5000
   - OFFLINE_AFTER_SEC=20
-  - REFRESH_REUSE_REVOKE_ALL=true   # Refresh 재사용(reused) 감지 시 그 사용자의 토큰 전체 폐기 (코드 기본은 꺼짐)
+  - REFRESH_REUSE_REVOKE_ALL=true
   - SIM_INTERVAL_SEC="5"
   - SIM_FLOOR_MOVE_MS="1500"
   name: home-iot-config
@@ -55,6 +55,11 @@ configMapGenerator:
 
 # Pod 수는 HPA(hpa.yaml)가 정함 → base의 replicas를 지워 Argo CD와 HPA가 서로 되돌리지 않게 함
 # (이전: 용량 테스트 결과로 auth를 2개로 고정 → 이제 HPA가 auth 1~4개로 조절)
+# HPA 사용률의 기준(requests.cpu)을 실측에 맞춤 (base 50m은 공통 템플릿 기본값). control은 50m 유지
+# ── 네임스페이스 분리 (dev만): 백엔드 5개를 iot-service로 옮김. base 파일은 그대로 ──
+# 1) Deployment, Service만 iot-service로 (경로 HTTPRoute는 게이트웨이와 같은 home-iot에 남김)
+# 2) 경로는 home-iot에 두고, 목적지만 iot-service로
+# 3) 로그인 검사가 공개키를 받아 오는 주소도 iot-service의 auth로
 patches:
 - patch: |-
     - op: remove
@@ -62,7 +67,6 @@ patches:
   target:
     kind: Deployment
     name: ^(auth|device|control|telemetry)$
-# HPA 사용률의 기준(requests.cpu)을 실측에 맞춤 (base 50m은 공통 템플릿 기본값). control은 50m 유지
 - patch: |-
     - op: replace
       path: /spec/template/spec/containers/0/resources/requests/cpu
@@ -77,8 +81,6 @@ patches:
   target:
     kind: Deployment
     name: ^(device|telemetry)$
-# ── 네임스페이스 분리 (dev만): 백엔드 5개를 iot-service로 옮김. base 파일은 그대로 ──
-# 1) Deployment, Service만 iot-service로 (경로 HTTPRoute는 게이트웨이와 같은 home-iot에 남김)
 - patch: |-
     - op: replace
       path: /metadata/namespace
@@ -86,7 +88,6 @@ patches:
   target:
     kind: ^(Deployment|Service)$
     name: ^(auth|device|control|telemetry|simulator)$
-# 2) 경로는 home-iot에 두고, 목적지만 iot-service로
 - patch: |-
     - op: add
       path: /spec/rules/0/backendRefs/0/namespace
@@ -94,7 +95,6 @@ patches:
   target:
     kind: HTTPRoute
     name: ^(auth|auth-protected|device|control|telemetry|simulator)$
-# 3) 로그인 검사가 공개키를 받아 오는 주소도 iot-service의 auth로
 - patch: |-
     - op: replace
       path: /spec/jwt/providers/0/remoteJWKS/uri
