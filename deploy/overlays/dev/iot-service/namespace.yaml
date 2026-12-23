@@ -1,0 +1,5 @@
+# 백엔드 5개(auth, device, control, telemetry, simulator)가 들어갈 네임스페이스 (dev만)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: iot-service

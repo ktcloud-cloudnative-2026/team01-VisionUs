@@ -1,0 +1,18 @@
+# home-iot의 경로(HTTPRoute)와 로그인 검사(SecurityPolicy)가 iot-service의 Service를 가리키도록 허락
+# (다른 네임스페이스를 가리키려면 "받는 쪽"이 허락해야 함)
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: allow-from-home-iot
+  namespace: iot-service
+spec:
+  from:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      namespace: home-iot
+    - group: gateway.envoyproxy.io
+      kind: SecurityPolicy
+      namespace: home-iot
+  to:
+    - group: ""
+      kind: Service
