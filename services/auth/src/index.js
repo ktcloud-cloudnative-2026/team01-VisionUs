@@ -53,6 +53,9 @@ const KID = env('JWT_KID', 'homeiot-1');
 // Refresh 재사용 감지: 폐기된 지 이 시간(초) 안에 다시 온 토큰은 정상 동시 요청(race)으로 본다
 // (탭 두 개가 동시에 갱신하면 늦은 쪽이 방금 폐기된 토큰을 낸다)
 const REUSE_GRACE_SEC = envInt('REFRESH_REUSE_GRACE_SEC', 10);
+// 재사용(reused)이 감지되면 그 사용자의 살아 있는 Refresh 토큰을 전부 폐기한다 (정상 사용자도 다시 로그인해야 함).
+// 기본은 끔(감지 · 경보만). 켜는 값은 'true'. 이미 발급된 Access 토큰(ACCESS_TTL)은 만료까지 유효하다
+const REUSE_REVOKE_ALL = env('REFRESH_REUSE_REVOKE_ALL', 'false') === 'true';
 
 const jwk = { ...publicKey.export({ format: 'jwk' }), kid: KID, alg: 'RS256', use: 'sig' };
 
@@ -130,6 +133,18 @@ async function saveRefresh(db, userId, refreshToken) {
      VALUES ($1, $2, now() + make_interval(secs => $3))`,
     [userId, sha256(refreshToken), REFRESH_TTL],
   );
+}
+
+// 재사용 감지 시: 그 사용자의 살아 있는 Refresh 토큰을 전부 폐기 (원문 · 해시는 로그에 남기지 않음)
+// 폐기에 실패해도 응답은 그대로 401 이므로 여기서 에러를 던지지 않고 로그만 남긴다
+async function revokeAllTokens(userId) {
+  try {
+    const { rowCount } = await pool.query(
+      'UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [userId]);
+    logger.warn('refresh token reuse: all tokens revoked', { userId, revokedCount: rowCount });
+  } catch (err) {
+    logger.error('refresh token reuse: revoke all failed', { userId, err });
+  }
 }
 
 const r = express.Router();
@@ -236,7 +251,8 @@ r.post('/auth/refresh', wrap(async (req, res) => {
     refreshCounter.inc({ result: expired ? 'expired' : 'invalid' });
     throw expired ? Errors.tokenExpired() : Errors.unauthorized('유효하지 않은 토큰입니다.');
   }
-  const result = await tx(pool, async (db) => {
+  let reusedUserId = null; // reused 로 판정된 토큰의 주인 (트랜잭션 밖에서 전체 폐기하려고 기록)
+  const rotate = async (db) => {
     const { rowCount } = await db.query(
       `UPDATE refresh_tokens SET revoked_at = now()
        WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > now()`,
@@ -265,6 +281,7 @@ r.post('/auth/refresh', wrap(async (req, res) => {
           // 오래전에 폐기된 토큰이 다시 왔다 → 누군가 옛 토큰을 들고 있었다 (탈취 의심 → HomeIotRefreshReuse 경보)
           // 토큰 원문 · 해시는 남기지 않는다. request_id 는 공통 로거가 자동으로 붙인다
           refreshCounter.inc({ result: 'reused' });
+          reusedUserId = old.user_id;
           logger.warn('refresh token reuse detected', { userId: old.user_id, revokedSec: Math.round(revokedSec) });
         }
       }
@@ -278,7 +295,15 @@ r.post('/auth/refresh', wrap(async (req, res) => {
     const tokens = signTokens(rows[0]);
     await saveRefresh(db, rows[0].user_id, tokens.refreshToken);
     return tokens;
-  });
+  };
+  let result;
+  try {
+    result = await tx(pool, rotate);
+  } catch (e) {
+    // 트랜잭션 안에서 401 을 던지면 ROLLBACK 되므로, 전체 폐기는 트랜잭션이 끝난 여기서 한다
+    if (reusedUserId !== null && REUSE_REVOKE_ALL) await revokeAllTokens(reusedUserId);
+    throw e;
+  }
   refreshCounter.inc({ result: 'ok' });
   ok(res, result);
 }));
