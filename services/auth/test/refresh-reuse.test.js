@@ -26,6 +26,11 @@ async function fakeQuery(sql, params = []) {
     row.revoked_at = Date.now();
     return { rows: [], rowCount: 1 };
   }
+  if (sql.includes('UPDATE refresh_tokens') && sql.includes('user_id = $1')) { // 사용자 전체 폐기
+    let n = 0;
+    for (const row of table.values()) if (row.user_id === params[0] && row.revoked_at === null) { row.revoked_at = Date.now(); n += 1; }
+    return { rows: [], rowCount: n };
+  }
   if (sql.includes('revoked_sec')) { // 재사용 감지 조회
     const row = table.get(params[0]);
     if (!row) return { rows: [], rowCount: 0 };
@@ -174,4 +179,11 @@ test('응답은 race · reused 모두 같은 401 메시지 (공격자에게 힌�
   const b = issue(); revokedSecondsAgo(b, 60);
   const [ja, jb] = [await (await refresh(a)).json(), await (await refresh(b)).json()];
   assert.deepEqual(ja.error, jb.error);
+});
+
+test('기본값(스위치 끔): reused 여도 그 사용자의 다른 살아 있는 토큰은 폐기하지 않음 (감지만)', async () => {
+  const old = issue(); revokedSecondsAgo(old, 60);
+  const live = issue(); // 같은 사용자의 살아 있는 토큰 (다른 기기)
+  assert.equal((await refresh(old)).status, 401);
+  assert.equal(table.get(sha256(live)).revoked_at, null);
 });
