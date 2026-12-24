@@ -1,13 +1,17 @@
 # Kyverno (정책 검사)
 
 클러스터에 들어오는 설정(YAML)을 접수 단계에서 검사합니다. 지금은 **dev, Enforce(막기)** 입니다. 위반이면 거절하고, Kyverno가 응답하지 못해도 차단(Fail)합니다.
+**prod 는 Audit(기록만)** 으로 시작합니다. 거절하지 않고 보고서만 남기며, 보고서 확인 후 Enforce 로 올립니다 (dev와 같은 순서).
 
 | 파일 | 내용 |
 |---|---|
 | `kyverno-dev.yaml` | Argo Application: Kyverno 본체 (차트 3.10.0 = v1.20.0) |
 | `kyverno-policies-dev.yaml` | Argo Application: 공식 규칙 모음 (Pod Security Standards baseline 12개) |
 | `values/kyverno.yaml` | 본체 설정: 시스템 네임스페이스 예외, Fail 덮어쓰기 끔 |
-| `values/kyverno-policies.yaml` | 규칙 설정: baseline, Enforce, Fail, 예외 네임스페이스 |
+| `values/kyverno-policies.yaml` | 규칙 설정 (dev): baseline, Enforce, Fail, 예외 네임스페이스 |
+| `kyverno-prod.yaml` | prod 본체 (dev와 같은 차트·설정 `values/kyverno.yaml`) |
+| `kyverno-policies-prod.yaml` | prod 규칙 모음 |
+| `values/kyverno-policies-prod.yaml` | 규칙 설정 (prod): baseline, **Audit, Ignore**, 예외는 dev와 같음 |
 
 ## 처음 설치 (dev cp, 한 번만)
 
@@ -16,6 +20,18 @@ kubectl apply -f deploy/kyverno/kyverno-dev.yaml
 kubectl -n argocd get application kyverno-dev          # Synced / Healthy 까지 기다림
 kubectl apply -f deploy/kyverno/kyverno-policies-dev.yaml
 kubectl get validatingpolicy                            # 규칙 12개
+```
+
+## 처음 설치 (prod cp, 한 번만)
+
+PR 머지 후, 내 컴퓨터의 최신 파일을 prod cp 로 넘겨서 apply 합니다 (공용 서버 폴더는 옛 버전일 수 있음).
+
+```bash
+git switch main && git pull
+ssh t1-prod-cp 'kubectl apply -f -' < deploy/kyverno/kyverno-prod.yaml
+ssh t1-prod-cp 'kubectl -n argocd get application kyverno-prod'      # Synced / Healthy 까지 기다림
+ssh t1-prod-cp 'kubectl apply -f -' < deploy/kyverno/kyverno-policies-prod.yaml
+ssh t1-prod-cp 'kubectl get validatingpolicy'                          # 규칙 12개
 ```
 
 ## 보고서 보기
@@ -56,4 +72,5 @@ kubectl get validatingwebhookconfigurations,mutatingwebhookconfigurations | grep
 1. ~~Audit 보고서로 위반 목록 확인 → 예외 결정~~ (12/14, #222)
 2. ~~Enforce 로 올림~~ (12/18, 12개 한 번에, #248)
 3. 검사 담당 파드 2개로 늘리기 (Fail 이라 1개가 죽으면 막힘, 메모리 확인 후)
-4. dev 에서 확인 후 prod (Audit 부터)
+4. dev 에서 확인 후 prod (Audit 부터) ← 진행 중
+5. prod 보고서 FAIL 0 확인 → prod Enforce · Fail 로 올림
