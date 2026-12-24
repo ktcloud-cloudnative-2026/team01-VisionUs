@@ -17,7 +17,7 @@ resources:
 - iot-service/reference-grant.yaml
 images:
 - name: ghcr.io/ktcloud-cloudnative-2026/team01-visionus/auth
-  newTag: sha-731d4de
+  newTag: sha-985ae59
 - name: ghcr.io/ktcloud-cloudnative-2026/team01-visionus/control
   newTag: sha-9aa5f23
 - name: ghcr.io/ktcloud-cloudnative-2026/team01-visionus/device
