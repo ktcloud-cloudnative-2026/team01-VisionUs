@@ -6,7 +6,7 @@ apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
   name: auth
-  namespace: home-iot
+  namespace: iot-service
 spec:
   scaleTargetRef:
     apiVersion: apps/v1
@@ -27,7 +27,7 @@ apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
   name: telemetry
-  namespace: home-iot
+  namespace: iot-service
 spec:
   scaleTargetRef:
     apiVersion: apps/v1
@@ -48,7 +48,7 @@ apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
   name: device
-  namespace: home-iot
+  namespace: iot-service
 spec:
   scaleTargetRef:
     apiVersion: apps/v1
@@ -69,7 +69,7 @@ apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
   name: control
-  namespace: home-iot
+  namespace: iot-service
 spec:
   scaleTargetRef:
     apiVersion: apps/v1
