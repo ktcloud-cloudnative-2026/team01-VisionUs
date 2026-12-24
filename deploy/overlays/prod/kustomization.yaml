@@ -13,6 +13,8 @@ resources:
 - ../../base/simulator
 - ../../base/web
 - hpa.yaml
+- iot-service/namespace.yaml
+- iot-service/reference-grant.yaml
 images:
 - name: ghcr.io/ktcloud-cloudnative-2026/team01-visionus/auth
   newTag: sha-731d4de
@@ -31,15 +33,15 @@ images:
 # prod 환경 설정값 (dev와 DB_SCHEMA만 다름)
 configMapGenerator:
 - name: home-iot-config
-  namespace: home-iot
+  namespace: iot-service
   literals:
   - NODE_ENV=production
   - LOG_LEVEL=info
-  - DB_HOST=postgres
+  - DB_HOST=postgres.home-iot.svc.cluster.local
   - DB_PORT=5432
   - DB_NAME=homeiot
   - DB_SCHEMA=prod
-  - MQTT_URL=mqtt://mosquitto:1883
+  - MQTT_URL=mqtt://mosquitto.home-iot.svc.cluster.local:1883
   - DEVICE_SERVICE_URL=http://device
   - COMMAND_TIMEOUT_MS=5000
   - OFFLINE_AFTER_SEC=20
@@ -69,3 +71,31 @@ patches:
   target:
     kind: Deployment
     name: ^(device|telemetry)$
+# ── 네임스페이스 분리 (prod): 백엔드 5개를 iot-service로 옮김. base 파일은 그대로 ──
+# 1) Deployment, Service만 iot-service로 (경로 HTTPRoute는 게이트웨이와 같은 home-iot에 남김)
+- patch: |-
+    - op: replace
+      path: /metadata/namespace
+      value: iot-service
+  target:
+    kind: ^(Deployment|Service)$
+    name: ^(auth|device|control|telemetry|simulator)$
+# 2) 경로는 home-iot에 두고, 목적지만 iot-service로
+- patch: |-
+    - op: add
+      path: /spec/rules/0/backendRefs/0/namespace
+      value: iot-service
+  target:
+    kind: HTTPRoute
+    name: ^(auth|auth-protected|device|control|telemetry|simulator)$
+# 3) 로그인 검사가 공개키를 받아 오는 주소도 iot-service의 auth로
+- patch: |-
+    - op: replace
+      path: /spec/jwt/providers/0/remoteJWKS/uri
+      value: http://auth.iot-service.svc.cluster.local/api/v1/auth/.well-known/jwks.json
+    - op: add
+      path: /spec/jwt/providers/0/remoteJWKS/backendRefs/0/namespace
+      value: iot-service
+  target:
+    kind: SecurityPolicy
+    name: jwt
