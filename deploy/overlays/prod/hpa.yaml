@@ -1,0 +1,86 @@
+# HPA: 서비스별 CPU 사용률을 보고 Pod 수를 자동 조절 (prod, metrics-server 필요)
+# 사용률 = 실제 CPU ÷ requests. requests는 kustomization.yaml의 patch로 서비스별로 정함
+# 값의 근거: k6 before-hpa (2026-12-16, 동시 1,000명) 측정값, 평상시는 모두 Pod당 약 4m
+# auth: requests 250m × 50% = 기준선 Pod당 125m. 갑자기 튐(로그인 bcrypt) → 기준을 낮게 잡아 일찍 늘림. 부하 시 Pod당 약 460m
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: auth
+  namespace: home-iot
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: auth
+  minReplicas: 1
+  maxReplicas: 4
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 50
+---
+# telemetry: requests 100m × 70% = 기준선 Pod당 70m. 사용자 수에 비례해 꾸준히 상승. 부하 시 Pod당 약 240m
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: telemetry
+  namespace: home-iot
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: telemetry
+  minReplicas: 1
+  maxReplicas: 4
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+---
+# device: requests 100m × 70% = 기준선 Pod당 70m. 완만히 상승. 부하 시 Pod당 약 170m
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: device
+  namespace: home-iot
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: device
+  minReplicas: 1
+  maxReplicas: 4
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+---
+# control: requests 50m × 80% = 기준선 Pod당 40m. 부하가 작음 → 늦게 늘리고 최대 2개. 부하 시 Pod당 약 80m
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: control
+  namespace: home-iot
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: control
+  minReplicas: 1
+  maxReplicas: 2
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 80
