@@ -12,6 +12,7 @@ resources:
 - ../../base/telemetry
 - ../../base/simulator
 - ../../base/web
+- hpa.yaml
 images:
 - name: ghcr.io/ktcloud-cloudnative-2026/team01-visionus/auth
   newTag: sha-731d4de
@@ -44,3 +45,27 @@ configMapGenerator:
   - OFFLINE_AFTER_SEC=20
   - SIM_INTERVAL_SEC="5"
   - SIM_FLOOR_MOVE_MS="1500"
+
+# Pod 수는 HPA(hpa.yaml)가 정함 → base의 replicas를 지워 Argo CD와 HPA가 서로 되돌리지 않게 함
+# HPA 사용률의 기준(requests.cpu)은 dev 실측값과 같게. control은 base 50m 유지
+patches:
+- patch: |-
+    - op: remove
+      path: /spec/replicas
+  target:
+    kind: Deployment
+    name: ^(auth|device|control|telemetry)$
+- patch: |-
+    - op: replace
+      path: /spec/template/spec/containers/0/resources/requests/cpu
+      value: 250m
+  target:
+    kind: Deployment
+    name: auth
+- patch: |-
+    - op: replace
+      path: /spec/template/spec/containers/0/resources/requests/cpu
+      value: 100m
+  target:
+    kind: Deployment
+    name: ^(device|telemetry)$
