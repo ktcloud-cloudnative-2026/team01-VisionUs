@@ -19,15 +19,15 @@ images:
 - name: ghcr.io/ktcloud-cloudnative-2026/team01-visionus/auth
   newTag: sha-985ae59
 - name: ghcr.io/ktcloud-cloudnative-2026/team01-visionus/control
-  newTag: sha-9aa5f23
+  newTag: sha-3adec4f
 - name: ghcr.io/ktcloud-cloudnative-2026/team01-visionus/device
-  newTag: sha-cb30a07
+  newTag: sha-85fdc27
 - name: ghcr.io/ktcloud-cloudnative-2026/team01-visionus/simulator
-  newTag: sha-127d41f
+  newTag: sha-9732b91
 - name: ghcr.io/ktcloud-cloudnative-2026/team01-visionus/telemetry
-  newTag: sha-2dc15f2
+  newTag: sha-fcd5d13
 - name: ghcr.io/ktcloud-cloudnative-2026/team01-visionus/web
-  newTag: sha-127d41f
+  newTag: sha-d7e36da
 - name: ghcr.io/ktcloud-cloudnative-2026/team01-visionus/web-nginx
   newTag: sha-52736ce
 # prod 환경 설정값 (dev와 DB_SCHEMA만 다름)
