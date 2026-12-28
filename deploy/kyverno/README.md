@@ -1,7 +1,7 @@
 # Kyverno (정책 검사)
 
-클러스터에 들어오는 설정(YAML)을 접수 단계에서 검사합니다. 지금은 **dev, Enforce(막기)** 입니다. 위반이면 거절하고, Kyverno가 응답하지 못해도 차단(Fail)합니다.
-**prod 는 Audit(기록만)** 으로 시작합니다. 거절하지 않고 보고서만 남기며, 보고서 확인 후 Enforce 로 올립니다 (dev와 같은 순서).
+클러스터에 들어오는 설정(YAML)을 접수 단계에서 검사합니다. 지금은 **dev·prod 모두 Enforce(막기)** 입니다. 위반이면 거절하고, Kyverno가 응답하지 못해도 차단(Fail)합니다.
+두 곳 모두 Audit(기록만)로 시작해 보고서 FAIL 0 을 확인한 뒤 올렸습니다 (dev 12/18, prod 12/31).
 
 | 파일 | 내용 |
 |---|---|
@@ -11,7 +11,7 @@
 | `values/kyverno-policies.yaml` | 규칙 설정 (dev): baseline, Enforce, Fail, 예외 네임스페이스 |
 | `kyverno-prod.yaml` | prod 본체 (dev와 같은 차트·설정 `values/kyverno.yaml`) |
 | `kyverno-policies-prod.yaml` | prod 규칙 모음 |
-| `values/kyverno-policies-prod.yaml` | 규칙 설정 (prod): baseline, **Audit, Ignore**, 예외는 dev와 같음 |
+| `values/kyverno-policies-prod.yaml` | 규칙 설정 (prod): dev와 같음 (baseline, Enforce, Fail, 예외) |
 
 ## 처음 설치 (dev cp, 한 번만)
 
@@ -43,7 +43,7 @@ kubectl get policyreport -A
 ## 배포가 막혔을 때
 
 거절 메시지에 걸린 규칙 이름(예: `disallow-privileged-containers`)이 나옵니다. 메시지 그대로 DevSecOps 담당에게 주세요.
-급하면 `values/kyverno-policies.yaml` 의 `validationFailureAction` 을 `Audit` 로 되돌리는 PR을 올립니다.
+급하면 `values/kyverno-policies.yaml`(dev) 또는 `values/kyverno-policies-prod.yaml`(prod) 의 `validationFailureAction` 을 `Audit` 로 되돌리는 PR을 올립니다.
 kubectl 로 규칙을 직접 고치면 Argo 가 다시 되돌리니 꼭 PR로 바꿉니다. 이미 떠 있는 파드에는 영향이 없습니다.
 
 ## Kyverno가 멈췄을 때
@@ -72,5 +72,6 @@ kubectl get validatingwebhookconfigurations,mutatingwebhookconfigurations | grep
 1. ~~Audit 보고서로 위반 목록 확인 → 예외 결정~~ (12/14, #222)
 2. ~~Enforce 로 올림~~ (12/18, 12개 한 번에, #248)
 3. ~~검사 담당 파드 2개로 늘리기~~ (Fail 이라 1개가 죽으면 막힘, dev·prod 같이)
-4. dev 에서 확인 후 prod (Audit 부터) ← 진행 중
-5. prod 보고서 FAIL 0 확인 → prod Enforce · Fail 로 올림
+4. ~~dev 에서 확인 후 prod (Audit 부터)~~ (12/24, #262)
+5. ~~prod 보고서 FAIL 0 확인 → prod Enforce · Fail 로 올림~~ (12/31)
+6. (개선 후보) monitoring 예외를 네임스페이스 대신 프로그램(라벨) 단위로 좁히기
