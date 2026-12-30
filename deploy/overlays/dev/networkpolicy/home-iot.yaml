@@ -1,0 +1,112 @@
+# home-iot 로 "들어오는" 연결만 정합니다 — dev (Calico 가 실제로 막음)
+# 1) 기본은 전부 막고  2) 꼭 필요한 길만 엽니다. 나가는 연결(egress)은 막지 않습니다. (iot-service 와 같은 방식, #266)
+#
+#   열어 둔 길                                         이유
+#   게이트웨이(Envoy 프록시) → web-nginx :8080          화면 요청 입구 (HTTPRoute web → web-nginx)
+#   web-nginx → web :3000                              nginx 가 Next.js 로 넘김 (nginx/web.conf proxy_pass http://web:3000)
+#   게이트웨이(Envoy 프록시) → sample :3000             /api/v1/sample (sample 은 dev 에만 있음, 없으면 이 규칙은 아무 일도 안 함)
+#   iot-service 전체 → mosquitto :1883                 백엔드가 MQTT 로 명령·상태를 주고받음 (MQTT_URL)
+#   Prometheus → mosquitto :9234                       MQTT 브로커 지표 (monitoring values 의 home-iot-mqtt ServiceMonitor)
+#
+# postgres 는 클러스터 밖 DB 를 가리키는 Service(EndpointSlice)라 파드가 없어 여기 해당 없음.
+# 노드(kubelet)에서 오는 상태 검사(probe)는 NetworkPolicy 와 상관없이 허용됩니다 (쿠버네티스 문서).
+# 공식 문서: https://kubernetes.io/docs/concepts/services-networking/network-policies/
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: home-iot
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-web-nginx-from-gateway
+  namespace: home-iot
+spec:
+  podSelector:
+    matchLabels: { app: web-nginx }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: envoy-gateway-system }
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/component: proxy
+              app.kubernetes.io/managed-by: envoy-gateway
+      ports:
+        - { protocol: TCP, port: 8080 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-web-from-web-nginx
+  namespace: home-iot
+spec:
+  podSelector:
+    matchLabels: { app: web }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app: web-nginx }
+      ports:
+        - { protocol: TCP, port: 3000 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-sample-from-gateway
+  namespace: home-iot
+spec:
+  podSelector:
+    matchLabels: { app: sample }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: envoy-gateway-system }
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/component: proxy
+              app.kubernetes.io/managed-by: envoy-gateway
+      ports:
+        - { protocol: TCP, port: 3000 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-mosquitto-from-iot-service
+  namespace: home-iot
+spec:
+  podSelector:
+    matchLabels: { app: mosquitto }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: iot-service }
+      ports:
+        - { protocol: TCP, port: 1883 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-mosquitto-metrics-from-prometheus
+  namespace: home-iot
+spec:
+  podSelector:
+    matchLabels: { app: mosquitto }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: monitoring }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: prometheus }
+      ports:
+        - { protocol: TCP, port: 9234 }
