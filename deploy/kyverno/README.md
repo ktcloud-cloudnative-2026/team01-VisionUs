@@ -7,7 +7,7 @@
 |---|---|
 | `kyverno-dev.yaml` | Argo Application: Kyverno 본체 (차트 3.10.0 = v1.20.0) |
 | `kyverno-policies-dev.yaml` | Argo Application: 공식 규칙 모음 (Pod Security Standards baseline 12개) |
-| `values/kyverno.yaml` | 본체 설정: 시스템 네임스페이스 예외, Fail 덮어쓰기 끔 |
+| `values/kyverno.yaml` | 본체 설정 (dev·prod 공용): 시스템 네임스페이스 예외, Fail 덮어쓰기 끔, 검사 담당 파드 2개 |
 | `values/kyverno-policies.yaml` | 규칙 설정 (dev): baseline, Enforce, Fail, 예외 네임스페이스 |
 | `kyverno-prod.yaml` | prod 본체 (dev와 같은 차트·설정 `values/kyverno.yaml`) |
 | `kyverno-policies-prod.yaml` | prod 규칙 모음 |
@@ -71,6 +71,6 @@ kubectl get validatingwebhookconfigurations,mutatingwebhookconfigurations | grep
 
 1. ~~Audit 보고서로 위반 목록 확인 → 예외 결정~~ (12/14, #222)
 2. ~~Enforce 로 올림~~ (12/18, 12개 한 번에, #248)
-3. 검사 담당 파드 2개로 늘리기 (Fail 이라 1개가 죽으면 막힘, 메모리 확인 후)
+3. ~~검사 담당 파드 2개로 늘리기~~ (Fail 이라 1개가 죽으면 막힘, dev·prod 같이)
 4. dev 에서 확인 후 prod (Audit 부터) ← 진행 중
 5. prod 보고서 FAIL 0 확인 → prod Enforce · Fail 로 올림

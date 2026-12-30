@@ -21,3 +21,9 @@ features:
   # 12/18 회의에서 Fail(차단)로 정해서 끕니다. (#248)
   forceFailurePolicyIgnore:
     enabled: false
+
+admissionController:
+  # 검사 담당 파드 수. failurePolicy Fail 이라 1개뿐이면, 그 파드가 죽거나 옮겨지는 동안 새 파드 생성이 막힙니다.
+  # 2개 이상이면 차트가 PodDisruptionBudget(최소 1개 유지)을 자동으로 켜고, 서로 다른 노드에 두려고 합니다(antiAffinity 기본값).
+  # 파드 1개당 메모리 요청 128Mi, 상한 384Mi (차트 기본값). dev·prod 같이 적용됩니다.
+  replicas: 2
