@@ -15,6 +15,7 @@ resources:
 - hpa.yaml
 - iot-service/namespace.yaml
 - iot-service/reference-grant.yaml
+- rbac/serviceaccounts.yaml
 images:
 - name: ghcr.io/ktcloud-cloudnative-2026/team01-visionus/auth
   newTag: sha-985ae59
@@ -99,3 +100,68 @@ patches:
   target:
     kind: SecurityPolicy
     name: jwt
+
+# ── 최소 권한 (dev와 같음, 12/30 dev 확인 #265): 파드마다 전용 계정, 쿠버네티스 API 토큰 넣지 않음 (rbac/serviceaccounts.yaml) ──
+- patch: |-
+    - op: add
+      path: /spec/template/spec/automountServiceAccountToken
+      value: false
+  target:
+    kind: Deployment
+    name: ^(auth|control|device|telemetry|simulator|web|web-nginx|mosquitto)$
+- patch: |-
+    - op: add
+      path: /spec/template/spec/serviceAccountName
+      value: auth
+  target:
+    kind: Deployment
+    name: auth
+- patch: |-
+    - op: add
+      path: /spec/template/spec/serviceAccountName
+      value: control
+  target:
+    kind: Deployment
+    name: control
+- patch: |-
+    - op: add
+      path: /spec/template/spec/serviceAccountName
+      value: device
+  target:
+    kind: Deployment
+    name: device
+- patch: |-
+    - op: add
+      path: /spec/template/spec/serviceAccountName
+      value: telemetry
+  target:
+    kind: Deployment
+    name: telemetry
+- patch: |-
+    - op: add
+      path: /spec/template/spec/serviceAccountName
+      value: simulator
+  target:
+    kind: Deployment
+    name: simulator
+- patch: |-
+    - op: add
+      path: /spec/template/spec/serviceAccountName
+      value: web
+  target:
+    kind: Deployment
+    name: web
+- patch: |-
+    - op: add
+      path: /spec/template/spec/serviceAccountName
+      value: web-nginx
+  target:
+    kind: Deployment
+    name: web-nginx
+- patch: |-
+    - op: add
+      path: /spec/template/spec/serviceAccountName
+      value: mosquitto
+  target:
+    kind: Deployment
+    name: mosquitto
