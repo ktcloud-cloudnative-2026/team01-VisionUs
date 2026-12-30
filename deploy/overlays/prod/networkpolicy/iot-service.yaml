@@ -1,0 +1,76 @@
+# iot-service 로 "들어오는" 연결만 정합니다 — prod (dev 와 같음, Calico 가 실제로 막음)
+# 1) 기본은 전부 막고  2) 꼭 필요한 길 3개만 엽니다. 나가는 연결(egress)은 이번엔 막지 않습니다.
+#
+#   열어 둔 길                                   이유
+#   게이트웨이(Envoy 프록시) → 백엔드 5개 :3000   바깥 요청은 전부 게이트웨이를 거쳐 옴. 로그인 검사 공개키(JWKS)도 프록시가 auth 에서 받아 감
+#   Prometheus → 백엔드 5개 :3000 (/metrics)      지표 수집 (monitoring values 의 home-iot ServiceMonitor)
+#   control·telemetry → device :3000             DEVICE_SERVICE_URL=http://device (기기 주인 확인)
+#
+# 노드(kubelet)에서 오는 상태 검사(probe)는 NetworkPolicy 와 상관없이 허용됩니다 (쿠버네티스 문서).
+# 공식 문서: https://kubernetes.io/docs/concepts/services-networking/network-policies/
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: iot-service
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-from-gateway
+  namespace: iot-service
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: app, operator: In, values: [auth, control, device, telemetry, simulator] }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: envoy-gateway-system }
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/component: proxy
+              app.kubernetes.io/managed-by: envoy-gateway
+      ports:
+        - { protocol: TCP, port: 3000 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-from-prometheus
+  namespace: iot-service
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: app, operator: In, values: [auth, control, device, telemetry, simulator] }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: monitoring }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: prometheus }
+      ports:
+        - { protocol: TCP, port: 3000 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-device-from-control-telemetry
+  namespace: iot-service
+spec:
+  podSelector:
+    matchLabels: { app: device }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - { key: app, operator: In, values: [control, telemetry] }
+      ports:
+        - { protocol: TCP, port: 3000 }
